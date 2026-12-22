@@ -42,3 +42,12 @@ publish: ##: Publish all crates in this workspace to crates.io
 test: build ##: Run tests against the example servers
 	@$(banner)
 	cargo test
+
+remote/%: .host.txt
+	git ls-files -z | rsync -az --from0 --files-from=- \
+		./ "root@`cat .host.txt`:~/rusty-doors/"
+	ssh "root@`cat .host.txt`" make -C rusty-doors $*
+
+.host.txt:
+	@echo "Put the IP of an OmniOS gz in $@"
+	@exit 1

@@ -197,7 +197,6 @@ pub enum Error {
 
     ///
     ENOMEM,
-
 }
 
 /// Attach a doors-based file descriptor to an object in the file system name
@@ -409,21 +408,21 @@ impl DoorInfo {
 }
 
 pub struct UCred {
-    info: *mut libc::ucred_t
+    info: *mut libc::ucred_t,
 }
 
 impl UCred {
     pub fn new() -> Result<Self, Error> {
         let mut info: *mut libc::ucred_t = std::ptr::null_mut();
         match unsafe { door_h::door_ucred(&mut info) } {
-            0 => Ok(Self{ info }),
+            0 => Ok(Self { info }),
             _ => match errno_h::errno() {
                 libc::EAGAIN => Err(Error::EAGAIN),
                 libc::EFAULT => Err(Error::EFAULT),
                 libc::EINVAL => Err(Error::EINVAL),
                 libc::ENOMEM => Err(Error::ENOMEM),
                 _ => unreachable!(),
-            }
+            },
         }
     }
 
@@ -436,7 +435,7 @@ impl UCred {
                 libc::EINVAL => Err(Error::EINVAL),
                 libc::ENOMEM => Err(Error::ENOMEM),
                 _ => unreachable!(),
-            }
+            },
         }
     }
 
@@ -453,7 +452,9 @@ impl UCred {
 
 impl Drop for UCred {
     fn drop(&mut self) {
-        unsafe { libc::ucred_free(self.info); }
+        unsafe {
+            libc::ucred_free(self.info);
+        }
     }
 }
 
