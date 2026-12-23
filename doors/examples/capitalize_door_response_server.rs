@@ -1,3 +1,10 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright 2026 Robert D. French
+ */
 //! A Barebones server using only the illumos headers, and no additional
 //! support. This helps validate that the headers are expressed correctly in
 //! Rust.
@@ -28,6 +35,10 @@ extern "C" fn capitalize_string(
 ) {
     if argp.is_null() {
         unsafe {
+            // Returning with no arguments in the event of failure is a
+            // widespread pattern in the doors ecosystem. However, it is
+            // important to note that there is no guarantee that any door_return
+            // call will succeed.
             door_h::door_return(ptr::null(), 0, ptr::null(), 0);
         }
     }

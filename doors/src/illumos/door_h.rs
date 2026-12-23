@@ -3,7 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * Copyright 2021 Robert D. French
+ * Copyright 2026 Robert D. French
  */
 //! Unsafe Declarations for the illumos Doors API
 //!
@@ -100,27 +100,27 @@ extern "C" {
     /// Use this at the end of `server_procedure` in lieu of the traditional
     /// `return` statement to transfer control back to the process which
     /// originally issued `door_call`. Like [`EXECVE(2)`], this function is
-    /// terminal from the perspective of the code which calls it.
+    /// terminal from the perspective of the callign function *when it
+    /// succeeds*. When it fails, it isn't terminal. So that gets tricky.
     ///
     /// See [`DOOR_RETURN(3C)`].
     ///
     /// # Warning
     ///
-    /// It is [not yet clear][1] whether Rust structures are properly cleaned up
-    /// upon `door_return`. Further, because threads (and thus their state) are
-    /// re-used between requests, it is vitally important that any code calling
-    /// `door_return` is able to purge sensitive stack data in order to hamper
-    /// an attacker's ability to exfiltrate the data of other users.
+    /// Rust destructors are not called upon `door_return`, so it is up to you
+    /// to prevent memory leaks. Further, because threads (and thus their state)
+    /// are re-used between requests, it is vitally important that any code
+    /// calling `door_return` is able to purge sensitive stack data in order to
+    /// hamper an attacker's ability to exfiltrate the data of other users.
     ///
     /// [`DOOR_RETURN(3C)`]: https://illumos.org/man/3c/door_return
     /// [`EXECVE(2)`]: https://illumos.org/man/2/execve
-    /// [1]: https://github.com/robertdfrench/portunusd/issues/6
     pub fn door_return(
         data_ptr: *const libc::c_char,
         data_size: libc::size_t,
         desc_ptr: *const door_desc_t,
         num_desc: libc::c_uint,
-    ) -> !;
+    ) -> libc::c_int;
 
     /// Return information associated with a door descriptor
     ///

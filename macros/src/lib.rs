@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Copyright 2023 Oxide Computer Company
-// Copyright 2023 Robert D. French
+// Copyright 2026 Robert D. French
 
 //! This crate contains a single macro [`macro@server_procedure`] for transforming a rust
 //! function into a server procedure.
@@ -115,7 +115,9 @@ pub fn server_procedure(_attr: TokenStream, item: TokenStream) -> TokenStream {
             };
 
             let mut response = f();
-            match response.data {
+
+            // Preparing for failure handling
+            let return_code = match response.data {
                 Some(data) => unsafe {
                     doors::illumos::door_h::door_return(
                         data.as_ref().as_ptr() as *const std::os::raw::c_char,
@@ -132,7 +134,7 @@ pub fn server_procedure(_attr: TokenStream, item: TokenStream) -> TokenStream {
                         response.num_descriptors,
                     )
                 }
-            }
+            };
 
         }
 
