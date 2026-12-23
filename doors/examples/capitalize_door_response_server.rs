@@ -3,13 +3,17 @@
 //! Rust.
 
 use doors::illumos::door_h;
-use doors::illumos::door_h::door_desc_t;
 use doors::illumos::stropts_h;
 use libc;
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::fs;
 use std::path::Path;
 use std::ptr;
+
+thread_local! {
+	static BUFFER: RefCell<String> = const { RefCell::new(String::new()) };
+}
 
 // The simplest possible smoke test is to see if we can both call and
 // answer our own door invocation. Remember: door_create does not change
@@ -19,35 +23,49 @@ extern "C" fn capitalize_string(
     _cookie: *const libc::c_void,
     argp: *const libc::c_char,
     arg_size: libc::size_t,
-    dp: *const door_h::door_desc_t,
-    n_desc: libc::c_uint,
+    _dp: *const door_h::door_desc_t,
+    _n_desc: libc::c_uint,
 ) {
-    let (r_data, r_desc) = inner(
-        unsafe { std::slice::from_raw_parts(argp as *const u8, arg_size) },
-        unsafe { std::slice::from_raw_parts(dp, n_desc.try_into().unwrap()) },
-    );
+    if argp.is_null() {
+        unsafe {
+            door_h::door_return(ptr::null(), 0, ptr::null(), 0);
+        }
+    }
+
+    let arg = unsafe {
+        std::slice::from_raw_parts(argp as *const u8, arg_size)
+    };
+
+    let arg = std::str::from_utf8(arg).unwrap();
+
+    let (resp, res_size) = BUFFER.with(|refcell| {
+        let mut buffer = refcell.borrow_mut();
+        buffer.clear(); // it may have junk from a previous invocation
+
+	// Unicode uppercase works per char, because sometimes uppercasing
+	// something means turning it into more chars! "aß" -> "ASS", for
+	// example.
+        for ch in arg.chars() {
+            buffer.extend(ch.to_uppercase());
+        }
+
+        // we can make the address and length of buffer outlive the refcell,
+        // which is important since successful door returns do not invoke a
+        // destructor!
+        (
+            buffer.as_ptr().cast::<libc::c_char>(),
+            buffer.len(),
+        )
+    });
 
     unsafe {
         door_h::door_return(
-            r_data.as_ptr() as *const i8,
-            r_data.len(),
-            r_desc.as_ptr(),
-            r_desc.len().try_into().unwrap(),
+            resp,
+            res_size,
+            ptr::null(),
+            0,
         );
     }
-}
-
-static mut BUFFER: String = String::new();
-
-fn inner<'a, 'b>(
-    data: &'a [u8],
-    _desc: &'a [door_desc_t],
-) -> (&'b [u8], &'b [door_desc_t]) {
-    let original = std::str::from_utf8(data).unwrap();
-    let capitalized = original.to_ascii_uppercase();
-    unsafe { BUFFER = capitalized };
-
-    (unsafe { BUFFER.as_bytes() }, &[])
 }
 
 fn main() {
