@@ -204,9 +204,11 @@ pub struct door_arg_t {
 /// [doors.h][1] for the original (nested) definition of this type and
 /// [revolving-doors][2] for a visual guide.
 ///
-/// [1]: https://github.com/illumos/illumos-gate/blob/master/usr/src/uts/common/sys/door.h#L122
+/// [1]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L124
 /// [2]: https://github.com/robertdfrench/revolving-door/tree/master/A0_result_parameters
+/// [3]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L111
 #[repr(C)]
+#[cfg_attr(target_arch = "x86_64", repr(packed(4)))] // 32-bit pack on amd64 [3]
 pub struct door_desc_t {
     pub d_attributes: door_attr_t,
     pub d_data: door_desc_t__d_data,
@@ -280,8 +282,10 @@ pub const DOOR_DEPLETION_CB: door_attr_t = 0x400;
 /// allows for nested type definitions, while Rust does not, so we have to
 /// define each component as a separate entity.
 ///
-/// [1]: https://github.com/illumos/illumos-gate/blob/master/usr/src/uts/common/sys/door.h#L122
+/// [1]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L124
+/// [2]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L111
 #[repr(C)]
+#[cfg_attr(target_arch = "x86_64", repr(packed(4)))] // 32-bit pack on amd64 [2]
 pub union door_desc_t__d_data {
     pub d_desc: door_desc_t__d_data__d_desc,
     d_resv: [libc::c_int; 5], /* Reserved by illumos for some undocumented reason */
@@ -294,9 +298,11 @@ pub union door_desc_t__d_data {
 /// type is never created on its own, only in conjunction with creating a new
 /// instance of [`door_desc_t`].
 ///
-/// [1]: https://github.com/illumos/illumos-gate/blob/master/usr/src/uts/common/sys/door.h#L122
+/// [1]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L124
+/// [2]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L111
 #[derive(Debug, Copy, Clone)]
-#[repr(C, packed)]
+#[repr(C)]
+#[cfg_attr(target_arch = "x86_64", repr(packed(4)))] // 32-bit pack on amd64 [2]
 pub struct door_desc_t__d_data__d_desc {
     pub d_descriptor: libc::c_int,
     pub d_id: door_id_t,
@@ -348,8 +354,10 @@ pub type door_ptr_t = libc::c_ulonglong;
 /// let rc = unsafe { door_h::door_info(d, &mut info) };
 /// assert_eq!(rc, -1);
 /// ```
+/// [1]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L111
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
-#[repr(C, packed)]
+#[repr(C)]
+#[cfg_attr(target_arch = "x86_64", repr(packed(4)))] // 32-bit pack on amd64 [1]
 pub struct door_info_t {
     /// *Server process* - This is the process id (pid) of the door server for
     /// this door. If you were handed this descriptor by another process, then
