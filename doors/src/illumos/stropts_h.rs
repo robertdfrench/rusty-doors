@@ -3,7 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * Copyright 2021 Robert D. French
+ * Copyright 2026 Robert D. French
  */
 
 //! Unsafe Declarations for the illumos STREAMS API
@@ -35,23 +35,23 @@ extern "C" {
     /// use doors::illumos::stropts_h::fattach;
     /// use libc::{c_char, c_uint, c_void, size_t};
     /// use std::ffi::CString;
-    /// use std::ptr::null;
+    /// use std::ptr::null_mut;
     ///
     /// // Define a server procedure here so we can attach it to the filesystem
     /// // below.
     /// extern "C" fn hello(
-    ///     cookie: *const c_void,
-    ///     argp: *const c_char,
+    ///     cookie: *mut c_void,
+    ///     argp: *mut c_char,
     ///     arg_size: size_t,
-    ///     dp: *const door_desc_t,
+    ///     dp: *mut door_desc_t,
     ///     n_desc: c_uint,
     /// ) {
     ///     println!("Hello, world!");
-    ///     unsafe { door_return(null(), 0, null(), 0) };
+    ///     unsafe { door_return(null_mut(), 0, null_mut(), 0) };
     /// }
     ///
     /// // Create a door descriptor and a CString with a filesystem path.
-    /// let descriptor = unsafe { door_create(hello, null(), 0) };
+    /// let descriptor = unsafe { door_create(hello, null_mut(), 0) };
     /// let path = CString::new("/tmp/hello_world.door").unwrap();
     ///
     /// // Create a new, empty file, which must already exist before calling
@@ -91,23 +91,23 @@ extern "C" {
     /// use doors::illumos::stropts_h::{fattach, fdetach};
     /// use libc::{c_char, c_uint, c_void, size_t};
     /// use std::ffi::CString;
-    /// use std::ptr::null;
+    /// use std::ptr::null_mut;
     ///
     /// // Define a server procedure here so we can attach it to the filesystem
     /// // below.
     /// extern "C" fn hello(
-    ///     cookie: *const c_void,
-    ///     argp: *const c_char,
+    ///     cookie: *mut c_void,
+    ///     argp: *mut c_char,
     ///     arg_size: size_t,
-    ///     dp: *const door_desc_t,
+    ///     dp: *mut door_desc_t,
     ///     n_desc: c_uint,
     /// ) {
     ///     println!("Hello, world!");
-    ///     unsafe { door_return(null(), 0, null(), 0) };
+    ///     unsafe { door_return(null_mut(), 0, null_mut(), 0) };
     /// }
     ///
     /// // Create a door descriptor and a CString with a filesystem path.
-    /// let descriptor = unsafe { door_create(hello, null(), 0) };
+    /// let descriptor = unsafe { door_create(hello, null_mut(), 0) };
     /// let path = CString::new("/tmp/hello_world2.door").unwrap();
     ///
     /// // Create a new, empty file, which must already exist before calling

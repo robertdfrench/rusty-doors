@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Copyright 2023 Robert D. French
+// Copyright 2026 Robert D. French
 
 //! A Barebones server using only the illumos headers, and no additional
 //! support. This helps validate that the headers are expressed correctly in
@@ -21,10 +21,10 @@ use std::path::Path;
 use std::ptr;
 
 extern "C" fn open_file(
-    _cookie: *const libc::c_void,
-    argp: *const libc::c_char,
+    _cookie: *mut libc::c_void,
+    argp: *mut libc::c_char,
     _arg_size: libc::size_t,
-    _dp: *const door_h::door_desc_t,
+    _dp: *mut door_h::door_desc_t,
     _n_desc: libc::c_uint,
 ) {
     let txt_path_cstring = unsafe { CStr::from_ptr(argp) };
@@ -33,9 +33,9 @@ extern "C" fn open_file(
     let dds = vec![DoorFd::new(file.into_raw_fd(), true)];
     unsafe {
         door_h::door_return(
-            ptr::null(),
+            ptr::null_mut(),
             0,
-            dds.as_ptr() as *const door_h::door_desc_t,
+            dds.as_ptr() as *mut door_h::door_desc_t,
             1,
         )
     };
@@ -50,7 +50,7 @@ fn main() {
 
     unsafe {
         // Create the (as yet unnamed) door descriptor.
-        let server_door_fd = door_h::door_create(open_file, ptr::null(), 0);
+        let server_door_fd = door_h::door_create(open_file, ptr::null_mut(), 0);
 
         // Create an empty file on the filesystem at `door_path`.
         fs::File::create(door_path).unwrap();

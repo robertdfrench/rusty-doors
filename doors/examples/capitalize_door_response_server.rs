@@ -27,10 +27,10 @@ thread_local! {
 // control, but door_call and door_return do. So we only need one thread
 // to pull this off.
 extern "C" fn capitalize_string(
-    _cookie: *const libc::c_void,
-    argp: *const libc::c_char,
+    _cookie: *mut libc::c_void,
+    argp: *mut libc::c_char,
     arg_size: libc::size_t,
-    _dp: *const door_h::door_desc_t,
+    _dp: *mut door_h::door_desc_t,
     _n_desc: libc::c_uint,
 ) {
     if argp.is_null() {
@@ -39,7 +39,7 @@ extern "C" fn capitalize_string(
             // widespread pattern in the doors ecosystem. However, it is
             // important to note that there is no guarantee that any door_return
             // call will succeed.
-            door_h::door_return(ptr::null(), 0, ptr::null(), 0);
+            door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0);
         }
     }
 
@@ -64,7 +64,7 @@ extern "C" fn capitalize_string(
         // which is important since successful door returns do not invoke a
         // destructor!
         (
-            buffer.as_ptr().cast::<libc::c_char>(),
+            buffer.as_mut_ptr().cast::<libc::c_char>(),
             buffer.len(),
         )
     });
@@ -73,7 +73,7 @@ extern "C" fn capitalize_string(
         door_h::door_return(
             resp,
             res_size,
-            ptr::null(),
+            ptr::null_mut(),
             0,
         );
     }
@@ -90,7 +90,7 @@ fn main() {
     unsafe {
         // Create the (as yet unnamed) door descriptor.
         let server_door_fd =
-            door_h::door_create(capitalize_string, ptr::null(), 0);
+            door_h::door_create(capitalize_string, ptr::null_mut(), 0);
 
         // Create an empty file on the filesystem at `door_path`.
         fs::File::create(door_path).unwrap();

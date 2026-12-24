@@ -1,3 +1,10 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright 2026 Robert D. French
+ */
 //! A Barebones server using only the illumos headers, and no additional
 //! support. This helps validate that the headers are expressed correctly in
 //! Rust.

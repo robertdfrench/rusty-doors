@@ -43,24 +43,24 @@ use libc;
 /// use std::ptr;
 ///
 /// extern "C" fn hello_no_args(
-///     _cookie: *const libc::c_void,
-///     _argp: *const libc::c_char,
+///     _cookie: *mut libc::c_void,
+///     _argp: *mut libc::c_char,
 ///     _arg_size: libc::size_t,
-///     _dp: *const door_h::door_desc_t,
+///     _dp: *mut door_h::door_desc_t,
 ///     _n_desc: libc::c_uint,
 /// ) {
 ///     println!("Hello, world!");
-///     unsafe { door_h::door_return(ptr::null(), 0, ptr::null(), 0) };
+///     unsafe { door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
 /// }
 /// ```
 ///
 ///
 /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
 pub type door_server_procedure_t = extern "C" fn(
-    cookie: *const libc::c_void,
-    argp: *const libc::c_char,
+    cookie: *mut libc::c_void,
+    argp: *mut libc::c_char,
     arg_size: libc::size_t,
-    dp: *const door_desc_t,
+    dp: *mut door_desc_t,
     n_desc: libc::c_uint,
 );
 
@@ -79,7 +79,12 @@ extern "C" {
     /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
     pub fn door_create(
         server_procedure: door_server_procedure_t,
-        cookie: *const libc::c_void,
+
+        // Kernel stores this address for later use, and does not attempt to
+        // modify the contents of the memory it references HOWEVER this pointer
+        // is handed to server procedures which may mutate it, so it would be
+        // disingenuous to mark it 'const'.
+        cookie: *mut libc::c_void,
         attributes: door_attr_t,
     ) -> libc::c_int;
 
@@ -92,7 +97,7 @@ extern "C" {
     /// See [`DOOR_CALL(3C)`] for more details.
     ///
     /// [`DOOR_CALL(3C)`]: https://illumos.org/man/3c/door_call
-    pub fn door_call(d: libc::c_int, params: *const door_arg_t) -> libc::c_int;
+    pub fn door_call(d: libc::c_int, params: *mut door_arg_t) -> libc::c_int;
 
     /// The inverse of `door_call` - return data and control to the calling
     /// process.
@@ -105,7 +110,10 @@ extern "C" {
     ///
     /// See [`DOOR_RETURN(3C)`].
     ///
-    /// # Warning
+    /// ## Pointer Mutability
+    /// The illumos door.h interface does not 
+    ///
+    /// ## Warning
     ///
     /// Rust destructors are not called upon `door_return`, so it is up to you
     /// to prevent memory leaks. Further, because threads (and thus their state)
@@ -116,9 +124,9 @@ extern "C" {
     /// [`DOOR_RETURN(3C)`]: https://illumos.org/man/3c/door_return
     /// [`EXECVE(2)`]: https://illumos.org/man/2/execve
     pub fn door_return(
-        data_ptr: *const libc::c_char,
+        data_ptr: *mut libc::c_char,
         data_size: libc::size_t,
-        desc_ptr: *const door_desc_t,
+        desc_ptr: *mut door_desc_t,
         num_desc: libc::c_uint,
     ) -> libc::c_int;
 
@@ -137,17 +145,17 @@ extern "C" {
     ///
     /// // Define an empty server procedure so we have something to play with.
     /// extern "C" fn hello(
-    ///     _cookie: *const libc::c_void,
-    ///     _argp: *const libc::c_char,
+    ///     _cookie: *mut libc::c_void,
+    ///     _argp: *mut libc::c_char,
     ///     _arg_size: libc::size_t,
-    ///     _dp: *const door_h::door_desc_t,
+    ///     _dp: *mut door_h::door_desc_t,
     ///     _n_desc: libc::c_uint,
     /// ) {
     ///     todo!();
     /// }
     ///
     /// // Create a live door
-    /// let d = unsafe { door_h::door_create(hello, std::ptr::null(), 0) };
+    /// let d = unsafe { door_h::door_create(hello, std::ptr::null_mut(), 0) };
     ///
     /// // Looking up info for a live door does not result in an error.
     /// let mut info: door_h::door_info_t = Default::default();
@@ -185,13 +193,11 @@ extern "C" {
 #[derive(Debug)]
 #[repr(C)]
 pub struct door_arg_t {
-    pub data_ptr: *const libc::c_char,
+    pub data_ptr: *mut libc::c_char,
     pub data_size: libc::size_t,
-
-    pub desc_ptr: *const door_desc_t,
+    pub desc_ptr: *mut door_desc_t,
     pub desc_num: libc::c_uint,
-
-    pub rbuf: *const libc::c_char,
+    pub rbuf: *mut libc::c_char,
     pub rsize: libc::size_t,
 }
 
@@ -326,17 +332,17 @@ pub type door_ptr_t = libc::c_ulonglong;
 ///
 /// // Define an empty server procedure so we have something to play with.
 /// extern "C" fn hello(
-///     _cookie: *const libc::c_void,
-///     _argp: *const libc::c_char,
+///     _cookie: *mut libc::c_void,
+///     _argp: *mut libc::c_char,
 ///     _arg_size: libc::size_t,
-///     _dp: *const door_h::door_desc_t,
+///     _dp: *mut door_h::door_desc_t,
 ///     _n_desc: libc::c_uint,
 /// ) {
 ///     todo!();
 /// }
 ///
 /// // Create a live door
-/// let d = unsafe { door_h::door_create(hello, std::ptr::null(), 0) };
+/// let d = unsafe { door_h::door_create(hello, std::ptr::null_mut(), 0) };
 ///
 /// // Looking up info for a live door does not result in an error.
 /// let mut info: door_h::door_info_t = Default::default();

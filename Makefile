@@ -1,3 +1,8 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# 
+# Copyright 2026 Robert D. French
 banner=printf "\033[35m"; banner $@; print "\033[0m";
 
 help: ##: Print this help menu
@@ -43,9 +48,11 @@ test: build ##: Run tests against the example servers
 	@$(banner)
 	cargo test
 
-remote/%: .host.txt
+sync: .host.txt
 	git ls-files -z | rsync -az --from0 --files-from=- \
 		./ "root@`cat .host.txt`:~/rusty-doors/"
+
+remote/%: sync .host.txt
 	ssh "root@`cat .host.txt`" make -C rusty-doors $*
 
 .host.txt:

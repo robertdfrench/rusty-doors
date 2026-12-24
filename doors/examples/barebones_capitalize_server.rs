@@ -1,3 +1,10 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright 2026 Robert D. French
+ */
 //! A Barebones server using only the illumos headers, and no additional
 //! support. This helps validate that the headers are expressed correctly in
 //! Rust.
@@ -15,10 +22,10 @@ use std::ptr;
 // control, but door_call and door_return do. So we only need one thread
 // to pull this off.
 extern "C" fn capitalize_string(
-    _cookie: *const libc::c_void,
-    argp: *const libc::c_char,
+    _cookie: *mut libc::c_void,
+    argp: *mut libc::c_char,
     arg_size: libc::size_t,
-    _dp: *const door_h::door_desc_t,
+    _dp: *mut door_h::door_desc_t,
     _n_desc: libc::c_uint,
 ) {
     // Capitalize the string provided by the client. This is a lazy way
@@ -30,7 +37,12 @@ extern "C" fn capitalize_string(
     let capitalized = original.to_ascii_uppercase();
     let capitalized = CString::new(capitalized).unwrap();
     unsafe {
-        door_h::door_return(capitalized.as_ptr(), arg_size, ptr::null(), 0)
+        door_h::door_return(
+            capitalized.as_ptr().cast_mut(),
+            arg_size,
+            ptr::null_mut(),
+            0
+        )
     };
 }
 
@@ -45,7 +57,7 @@ fn main() {
     unsafe {
         // Create the (as yet unnamed) door descriptor.
         let server_door_fd =
-            door_h::door_create(capitalize_string, ptr::null(), 0);
+            door_h::door_create(capitalize_string, ptr::null_mut(), 0);
 
         // Create an empty file on the filesystem at `door_path`.
         fs::File::create(door_path).unwrap();

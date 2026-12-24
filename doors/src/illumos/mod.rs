@@ -3,7 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  *
- * Copyright 2021 Robert D. French
+ * Copyright 2026 Robert D. French
  */
 //! illumos-specific APIs not (yet) found in the libc crate
 //!
@@ -34,11 +34,11 @@ impl<'data, 'descriptors, 'response> DoorArg {
         descriptors: &'descriptors [DoorFd],
         response: &'response mut [u8],
     ) -> Self {
-        let data_ptr = data.as_ptr() as *const libc::c_char;
+        let data_ptr = data.as_ptr() as *mut libc::c_char;
         let data_size = data.len() as libc::size_t;
-        let desc_ptr = descriptors.as_ptr() as *const door_h::door_desc_t;
+        let desc_ptr = descriptors.as_ptr() as *mut door_h::door_desc_t;
         let desc_num = descriptors.len() as libc::c_uint;
-        let rbuf = response.as_ptr() as *const libc::c_char;
+        let rbuf = response.as_ptr() as *mut libc::c_char;
         let rsize = response.len() as libc::size_t;
         Self(door_h::door_arg_t {
             data_ptr,
@@ -349,7 +349,7 @@ pub fn door_create(
     let result = unsafe {
         door_h::door_create(
             server_procedure,
-            cookie as *const libc::c_void,
+            cookie as *mut libc::c_void,
             attributes.get(),
         )
     };
@@ -482,10 +482,10 @@ mod tests {
     #[test]
     fn door_info_target() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
@@ -498,10 +498,10 @@ mod tests {
     #[test]
     fn door_info_cookie() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
@@ -514,10 +514,10 @@ mod tests {
     #[test]
     fn door_info_attrs() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
@@ -535,10 +535,10 @@ mod tests {
     #[test]
     fn door_info_id() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
@@ -555,10 +555,10 @@ mod tests {
     #[test]
     fn door_info_proc() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
@@ -573,19 +573,19 @@ mod tests {
     #[test]
     fn door_info_different_procs_are_unequal() {
         extern "C" fn hello(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
 
         extern "C" fn goodbye(
-            _cookie: *const libc::c_void,
-            _argp: *const libc::c_char,
+            _cookie: *mut libc::c_void,
+            _argp: *mut libc::c_char,
             _arg_size: libc::size_t,
-            _dp: *const door_h::door_desc_t,
+            _dp: *mut door_h::door_desc_t,
             _n_desc: libc::c_uint,
         ) {
         }
