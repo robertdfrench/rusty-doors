@@ -35,26 +35,6 @@ use libc;
 ///
 /// See [`DOOR_CREATE(3C)`] for examples and further detail.
 ///
-/// ## Examples
-///
-/// ### A Server Procedure Taking No Arguments
-/// ```rust
-/// use doors::illumos::door_h;
-/// use std::ptr;
-///
-/// extern "C" fn hello_no_args(
-///     _cookie: *mut libc::c_void,
-///     _argp: *mut libc::c_char,
-///     _arg_size: libc::size_t,
-///     _dp: *mut door_h::door_desc_t,
-///     _n_desc: libc::c_uint,
-/// ) {
-///     println!("Hello, world!");
-///     unsafe { door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
-/// }
-/// ```
-///
-///
 /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
 pub type door_server_procedure_t = unsafe extern "C" fn(
     cookie: *mut libc::c_void,
@@ -146,36 +126,6 @@ extern "C" {
 
     /// Revoke access to a door.
     ///
-    /// ### Example
-    /// ```rust
-    /// use doors::illumos::door_h;
-    ///
-    /// // Define an empty server procedure so we have something to play with.
-    /// extern "C" fn hello(
-    ///     _cookie: *mut libc::c_void,
-    ///     _argp: *mut libc::c_char,
-    ///     _arg_size: libc::size_t,
-    ///     _dp: *mut door_h::door_desc_t,
-    ///     _n_desc: libc::c_uint,
-    /// ) {
-    ///     todo!();
-    /// }
-    ///
-    /// // Create a live door
-    /// let d = unsafe { door_h::door_create(Some(hello), std::ptr::null_mut(), 0) };
-    ///
-    /// // Looking up info for a live door does not result in an error.
-    /// let mut info: door_h::door_info_t = Default::default();
-    /// let rc = unsafe { door_h::door_info(d, &mut info) };
-    /// assert_eq!(rc, 0);
-    ///
-    /// // Revoke the door
-    /// unsafe { door_h::door_revoke(d) };
-    ///
-    /// // Getting door info now causes an error
-    /// let rc = unsafe { door_h::door_info(d, &mut info) };
-    /// assert_eq!(rc, -1);
-    /// ```
     /// See [`DOOR_REVOKE(3C)`] for more information.
     ///
     /// [`DOOR_REVOKE(3C)`]: https://illumos.org/man/3c/door_revoke
@@ -333,8 +283,6 @@ pub const DOOR_PRIVCREATE: door_attr_t = 0x200;
 /// Indicates that a depletion callback is happening
 pub const DOOR_DEPLETION_CB: door_attr_t = 0x400;
 
-pub const DOOR_KERNEL_ONLY: door_attr_t = 0x800;
-
 pub const DOOR_INVAL: libc::c_int = -1;
 pub const DOOR_UNREF_DATA: *mut libc::c_void = 1 as *mut libc::c_void;
 pub const DOOR_QUERY: libc::c_int = -2;
@@ -345,8 +293,7 @@ pub const DOOR_CREATE_MASK: door_attr_t = DOOR_UNREF
     | DOOR_REFUSE_DESC
     | DOOR_NO_CANCEL
     | DOOR_NO_DEPLETION_CB
-    | DOOR_PRIVCREATE
-    | DOOR_KERNEL_ONLY;
+    | DOOR_PRIVCREATE;
 pub const DOOR_KI_CREATE_MASK: door_attr_t = DOOR_UNREF | DOOR_UNREF_MULTI;
 pub const DOOR_ATTR_MASK: door_attr_t =
     DOOR_CREATE_MASK | DOOR_LOCAL | DOOR_REVOKED | DOOR_IS_UNREF;
@@ -413,42 +360,6 @@ pub type door_ptr_t = libc::c_ulonglong;
 
 /// Structure used to return metadata from [`door_info`].
 ///
-/// This struct is useful, primarily, for checking whether a door descriptor is
-/// still valid, as in the following example:
-///
-/// ```rust
-/// use doors::illumos::door_h;
-///
-/// // Define an empty server procedure so we have something to play with.
-/// extern "C" fn hello(
-///     _cookie: *mut libc::c_void,
-///     _argp: *mut libc::c_char,
-///     _arg_size: libc::size_t,
-///     _dp: *mut door_h::door_desc_t,
-///     _n_desc: libc::c_uint,
-/// ) {
-///     todo!();
-/// }
-///
-/// // Create a live door
-/// let d = unsafe { door_h::door_create(Some(hello), std::ptr::null_mut(), 0) };
-///
-/// // Looking up info for a live door does not result in an error.
-/// let mut info: door_h::door_info_t = Default::default();
-/// let rc = unsafe { door_h::door_info(d, &mut info) };
-/// assert_eq!(rc, 0);
-///
-/// // A live door returns an info struct with valid fields
-/// let pid = info.di_target;
-/// assert_ne!(pid, 0);
-///
-/// // Destroy the door
-/// unsafe { door_h::door_revoke(d) };
-///
-/// // Getting door info now causes an error
-/// let rc = unsafe { door_h::door_info(d, &mut info) };
-/// assert_eq!(rc, -1);
-/// ```
 /// [1]: https://github.com/illumos/illumos-gate/blob/e9ca1bbb26cad8329c3ee8858b7c5482600f15e8/usr/src/uts/common/sys/door.h#L111
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
