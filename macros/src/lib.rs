@@ -5,8 +5,8 @@
 // Copyright 2023 Oxide Computer Company
 // Copyright 2026 Robert D. French
 
-//! This crate contains a single macro [`macro@server_procedure`] for transforming a rust
-//! function into a server procedure.
+//! This crate contains a single macro [`macro@server_procedure`] for
+//! transforming a rust function into a server procedure.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, ToTokens};
@@ -87,7 +87,7 @@ pub fn server_procedure(_attr: TokenStream, item: TokenStream) -> TokenStream {
     // generate the output function
     let q = quote! {
 
-        extern "C" fn #name(
+        unsafe extern "C" fn #name(
             cookie: *mut std::os::raw::c_void,
             argp: *mut std::os::raw::c_char,
             arg_size: usize,

@@ -27,7 +27,7 @@ use libc;
 /// must use this type signature. It accepts five arguments:
 ///
 /// * `cookie` - a pointer to some (likely static) data. This is the same value
-/// that is made available to the [`door_call`] function.
+/// that was originally given to [`door_create`].
 /// * `argp` - a pointer to a data region
 /// * `arg_size` - the length, in bytes, of that data region
 /// * `dp` - a pointer to an array of [`door_desc_t`] objects
@@ -56,7 +56,7 @@ use libc;
 ///
 ///
 /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
-pub type door_server_procedure_t = extern "C" fn(
+pub type door_server_procedure_t = unsafe extern "C" fn(
     cookie: *mut libc::c_void,
     argp: *mut libc::c_char,
     arg_size: libc::size_t,
@@ -68,10 +68,7 @@ extern "C" {
     /// Turns a function into a file descriptor.
     ///
     /// The function in question must match the "Server Procedure" signature
-    /// [door_server_procedure_t][1]. Portunus does not currently use the
-    /// `cookie` argument. Since it will not send any file descriptors,
-    /// applications are free to set `attributes` to
-    /// [DOOR_REFUSE_DESC](constant.DOOR_REFUSE_DESC.html).
+    /// [door_server_procedure_t][1]. 
     ///
     /// See [`DOOR_CREATE(3C)`] for more details.
     ///
@@ -105,21 +102,19 @@ extern "C" {
     /// Use this at the end of `server_procedure` in lieu of the traditional
     /// `return` statement to transfer control back to the process which
     /// originally issued `door_call`. Like [`EXECVE(2)`], this function is
-    /// terminal from the perspective of the callign function *when it
+    /// terminal from the perspective of the calling function *when it
     /// succeeds*. When it fails, it isn't terminal. So that gets tricky.
     ///
     /// See [`DOOR_RETURN(3C)`].
     ///
-    /// ## Pointer Mutability
-    /// The illumos door.h interface does not 
-    ///
     /// ## Warning
     ///
-    /// Rust destructors are not called upon `door_return`, so it is up to you
-    /// to prevent memory leaks. Further, because threads (and thus their state)
-    /// are re-used between requests, it is vitally important that any code
-    /// calling `door_return` is able to purge sensitive stack data in order to
-    /// hamper an attacker's ability to exfiltrate the data of other users.
+    /// Rust destructors are not called upon successful `door_return`, so it is
+    /// up to you to prevent memory leaks. Further, because threads (and thus
+    /// their state) are re-used between requests, it is vitally important that
+    /// any code calling `door_return` is able to purge sensitive stack data in
+    /// order to hamper an attacker's ability to exfiltrate the data of other
+    /// users.
     ///
     /// [`DOOR_RETURN(3C)`]: https://illumos.org/man/3c/door_return
     /// [`EXECVE(2)`]: https://illumos.org/man/2/execve
@@ -135,7 +130,7 @@ extern "C" {
     /// See [`DOOR_INFO(3C)`] for more information.
     ///
     /// [`DOOR_INFO(3C)`]: https://illumos.org/man/3c/door_info
-    pub fn door_info(d: libc::c_int, info: &mut door_info_t) -> libc::c_int;
+    pub fn door_info(d: libc::c_int, info: *mut door_info_t) -> libc::c_int;
 
     /// Revoke access to a door.
     ///
@@ -174,7 +169,7 @@ extern "C" {
     /// [`DOOR_REVOKE(3C)`]: https://illumos.org/man/3c/door_revoke
     pub fn door_revoke(d: libc::c_int) -> libc::c_int;
 
-    pub fn door_ucred(info: &mut *mut libc::ucred_t) -> libc::c_int;
+    pub fn door_ucred(info: *mut *mut libc::ucred_t) -> libc::c_int;
 }
 
 /// Arguments for, and Return Values from, a Door invocation.
@@ -182,12 +177,15 @@ extern "C" {
 /// This is your daily driver, right here. `data_ptr` and `data_size` represent
 /// the bytes you want to send to the server. `rbuf` and `rsize` represent a
 /// space you've set aside to store bytes that come back from the server; after
-/// [`DOOR_CALL(3C)`] completes, `data_ptr` and `data_size` will bue updated to
+/// [`DOOR_CALL(3C)`] completes, `data_ptr` and `data_size` will be updated to
 /// point inside this space. `desc_ptr` and `desc_num` are for passing any file
-/// / socket / door descriptors you'd like the server to be able to access. It
-/// is described in more detail below.
+/// / socket / door descriptors you'd like the server to be able to access.
 ///
-/// See [`DOOR_CALL(3C)`] for more details.
+/// See [`DOOR_CALL(3C)`] for more details, paying specific attention to the
+/// fact that the kernel can decide to change `rbuf` and `rsize` out from under
+/// you if they refer to a buffer that is too small. In that case the system
+/// will map memory into your address space and update those variables to refer
+/// to the location and size of that new memory. It's on you to clean that up!
 ///
 /// [`DOOR_CALL(3C)`]: https://illumos.org/man/3c/door_call
 #[derive(Debug)]
@@ -223,10 +221,10 @@ pub struct door_desc_t {
 /// Handling instructions for [`door_desc_t`]
 ///
 /// Specified in the "Description" section of [`DOOR_CREATE(3C)`]. The file
-/// descriptor enapsulated in a [`door_desc_t`] will need to be marked as a
+/// descriptor encapsulated in a [`door_desc_t`] will need to be marked as a
 /// [`DOOR_DESCRIPTOR`]. If the calling process should release this descriptor
-/// to the receivng process, rather than *duplicating* it for the receiving
-/// process, then it will also need to be maked with [`DOOR_RELEASE`].
+/// to the receiving process, rather than *duplicating* it for the receiving
+/// process, then it will also need to be marked with [`DOOR_RELEASE`].
 ///
 /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create#DESCRIPTION
 pub type door_attr_t = libc::c_uint;
@@ -278,7 +276,7 @@ pub const DOOR_IS_UNREF: door_attr_t = 0x20;
 /// Door has a private thread creation func
 pub const DOOR_PRIVCREATE: door_attr_t = 0x200;
 
-/// Door has a private thread creation func
+/// Indicates that a depletion callback is happening
 pub const DOOR_DEPLETION_CB: door_attr_t = 0x400;
 
 /// `d_data` component of [`door_desc_t`]
@@ -294,7 +292,7 @@ pub const DOOR_DEPLETION_CB: door_attr_t = 0x400;
 #[cfg_attr(target_arch = "x86_64", repr(packed(4)))] // 32-bit pack on amd64 [2]
 pub union door_desc_t__d_data {
     pub d_desc: door_desc_t__d_data__d_desc,
-    d_resv: [libc::c_int; 5], /* Reserved by illumos for some undocumented reason */
+    pub d_resv: [libc::c_int; 5], /* Reserved by illumos for some reason */
 }
 
 /// `d_desc` component of [`door_desc_t`]
