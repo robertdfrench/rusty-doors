@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -229,26 +229,6 @@ impl Scenario {
         let index = self.spawn("worker", case, "unused");
         self.peer(index).success();
     }
-
-    pub fn compile_c(&mut self) -> PathBuf {
-        let destination = self.root.join("c-peer");
-        let compiler = c_compiler();
-        let mut command = Command::new(compiler);
-        command.args([
-            "-std=gnu11",
-            "-D_REENTRANT",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-        ]);
-        command.arg(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/abi.c"),
-        );
-        command.arg("-o").arg(&destination);
-        let index = self.spawn_command(command, "C compiler".into());
-        self.peer(index).success();
-        destination
-    }
 }
 
 impl Drop for Scenario {
@@ -271,25 +251,4 @@ impl Drop for Scenario {
     }
 }
 
-fn c_compiler() -> PathBuf {
-    if let Some(compiler) = std::env::var_os("CC") {
-        return compiler.into();
-    }
-    let mut candidates: Vec<PathBuf> =
-        ["cc", "gcc", "clang"].map(PathBuf::from).into();
-    for parent in ["/opt", "/opt/ooce"] {
-        if let Ok(entries) = fs::read_dir(parent) {
-            for entry in entries.flatten() {
-                for compiler in ["gcc", "clang"] {
-                    candidates.push(entry.path().join("bin").join(compiler));
-                }
-            }
-        }
-    }
-    candidates.into_iter().find(|compiler| {
-        Command::new(compiler).arg("--version")
-            .stdout(Stdio::null()).stderr(Stdio::null())
-            .status().is_ok_and(|status| status.success())
-    }).expect("C compiler required to validate the installed illumos headers; set CC")
-}
 pub mod peer;
