@@ -50,7 +50,8 @@ fn main() {
 
     unsafe {
         // Create the (as yet unnamed) door descriptor.
-        let server_door_fd = door_h::door_create(open_file, ptr::null_mut(), 0);
+        let server_door_fd =
+            door_h::door_create(Some(open_file), ptr::null_mut(), 0);
 
         // Create an empty file on the filesystem at `door_path`.
         fs::File::create(door_path).unwrap();

@@ -51,7 +51,7 @@ extern "C" {
     /// }
     ///
     /// // Create a door descriptor and a CString with a filesystem path.
-    /// let descriptor = unsafe { door_create(hello, null_mut(), 0) };
+    /// let descriptor = unsafe { door_create(Some(hello), null_mut(), 0) };
     /// let path = CString::new("/tmp/hello_world.door").unwrap();
     ///
     /// // Create a new, empty file, which must already exist before calling
@@ -107,7 +107,7 @@ extern "C" {
     /// }
     ///
     /// // Create a door descriptor and a CString with a filesystem path.
-    /// let descriptor = unsafe { door_create(hello, null_mut(), 0) };
+    /// let descriptor = unsafe { door_create(Some(hello), null_mut(), 0) };
     /// let path = CString::new("/tmp/hello_world2.door").unwrap();
     ///
     /// // Create a new, empty file, which must already exist before calling

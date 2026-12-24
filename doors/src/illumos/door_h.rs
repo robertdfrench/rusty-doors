@@ -64,6 +64,18 @@ pub type door_server_procedure_t = unsafe extern "C" fn(
     n_desc: libc::c_uint,
 );
 
+pub type door_server_func_t = unsafe extern "C" fn(dip: *mut door_info_t);
+
+pub type door_xcreate_server_func_t = unsafe extern "C" fn(
+    dip: *mut door_info_t,
+    startf: Option<unsafe extern "C" fn(*mut libc::c_void) -> *mut libc::c_void>,
+    startfarg: *mut libc::c_void,
+    crcookie: *mut libc::c_void,
+) -> libc::c_int;
+
+pub type door_xcreate_thrsetup_func_t =
+    unsafe extern "C" fn(crcookie: *mut libc::c_void);
+
 extern "C" {
     /// Turns a function into a file descriptor.
     ///
@@ -75,7 +87,7 @@ extern "C" {
     /// [1]: type.door_server_procedure_t.html
     /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
     pub fn door_create(
-        server_procedure: door_server_procedure_t,
+        server_procedure: Option<door_server_procedure_t>,
 
         // Kernel stores this address for later use, and does not attempt to
         // modify the contents of the memory it references HOWEVER this pointer
@@ -150,7 +162,7 @@ extern "C" {
     /// }
     ///
     /// // Create a live door
-    /// let d = unsafe { door_h::door_create(hello, std::ptr::null_mut(), 0) };
+    /// let d = unsafe { door_h::door_create(Some(hello), std::ptr::null_mut(), 0) };
     ///
     /// // Looking up info for a live door does not result in an error.
     /// let mut info: door_h::door_info_t = Default::default();
@@ -170,6 +182,48 @@ extern "C" {
     pub fn door_revoke(d: libc::c_int) -> libc::c_int;
 
     pub fn door_ucred(info: *mut *mut libc::ucred_t) -> libc::c_int;
+
+    pub fn door_cred(info: *mut door_cred_t) -> libc::c_int;
+
+    pub fn door_bind(did: libc::c_int) -> libc::c_int;
+
+    pub fn door_unbind() -> libc::c_int;
+
+    pub fn door_getparam(
+        d: libc::c_int,
+        param: libc::c_int,
+        out: *mut libc::size_t,
+    ) -> libc::c_int;
+
+    pub fn door_setparam(
+        d: libc::c_int,
+        param: libc::c_int,
+        val: libc::size_t,
+    ) -> libc::c_int;
+
+    pub fn door_server_create(
+        create_proc: Option<door_server_func_t>,
+    ) -> Option<door_server_func_t>;
+
+    pub fn door_xcreate(
+        server_procedure: Option<door_server_procedure_t>,
+        cookie: *mut libc::c_void,
+        attributes: libc::c_uint,
+        thr_create_func: Option<door_xcreate_server_func_t>,
+        thr_setup_func: Option<door_xcreate_thrsetup_func_t>,
+        crcookie: *mut libc::c_void,
+        nthread: libc::c_int,
+    ) -> libc::c_int;
+}
+
+#[repr(C)]
+pub struct door_cred_t {
+    pub dc_euid: libc::uid_t,
+    pub dc_egid: libc::gid_t,
+    pub dc_ruid: libc::uid_t,
+    pub dc_rgid: libc::gid_t,
+    pub dc_pid: libc::pid_t,
+    pub dc_resv: [libc::c_int; 4],
 }
 
 /// Arguments for, and Return Values from, a Door invocation.
@@ -279,6 +333,43 @@ pub const DOOR_PRIVCREATE: door_attr_t = 0x200;
 /// Indicates that a depletion callback is happening
 pub const DOOR_DEPLETION_CB: door_attr_t = 0x400;
 
+pub const DOOR_KERNEL_ONLY: door_attr_t = 0x800;
+
+pub const DOOR_INVAL: libc::c_int = -1;
+pub const DOOR_UNREF_DATA: *mut libc::c_void = 1 as *mut libc::c_void;
+pub const DOOR_QUERY: libc::c_int = -2;
+
+pub const DOOR_CREATE_MASK: door_attr_t = DOOR_UNREF
+    | DOOR_PRIVATE
+    | DOOR_UNREF_MULTI
+    | DOOR_REFUSE_DESC
+    | DOOR_NO_CANCEL
+    | DOOR_NO_DEPLETION_CB
+    | DOOR_PRIVCREATE
+    | DOOR_KERNEL_ONLY;
+pub const DOOR_KI_CREATE_MASK: door_attr_t = DOOR_UNREF | DOOR_UNREF_MULTI;
+pub const DOOR_ATTR_MASK: door_attr_t =
+    DOOR_CREATE_MASK | DOOR_LOCAL | DOOR_REVOKED | DOOR_IS_UNREF;
+
+pub const DOOR_DELAY: door_attr_t = 0x80000;
+pub const DOOR_UNREF_ACTIVE: door_attr_t = 0x100000;
+
+pub const DOOR_PARAM_DESC_MAX: libc::c_int = 1;
+pub const DOOR_PARAM_DATA_MAX: libc::c_int = 2;
+pub const DOOR_PARAM_DATA_MIN: libc::c_int = 3;
+
+pub const DOOR_CREATE: libc::c_int = 0;
+pub const DOOR_REVOKE: libc::c_int = 1;
+pub const DOOR_INFO: libc::c_int = 2;
+pub const DOOR_CALL: libc::c_int = 3;
+pub const DOOR_BIND: libc::c_int = 6;
+pub const DOOR_UNBIND: libc::c_int = 7;
+pub const DOOR_UNREFSYS: libc::c_int = 8;
+pub const DOOR_UCRED: libc::c_int = 9;
+pub const DOOR_RETURN: libc::c_int = 10;
+pub const DOOR_GETPARAM: libc::c_int = 11;
+pub const DOOR_SETPARAM: libc::c_int = 12;
+
 /// `d_data` component of [`door_desc_t`]
 ///
 /// This is not a real doors data structure *per se*, but rather the `d_data`
@@ -340,7 +431,7 @@ pub type door_ptr_t = libc::c_ulonglong;
 /// }
 ///
 /// // Create a live door
-/// let d = unsafe { door_h::door_create(hello, std::ptr::null_mut(), 0) };
+/// let d = unsafe { door_h::door_create(Some(hello), std::ptr::null_mut(), 0) };
 ///
 /// // Looking up info for a live door does not result in an error.
 /// let mut info: door_h::door_info_t = Default::default();

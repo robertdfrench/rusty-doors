@@ -348,7 +348,7 @@ pub fn door_create(
 ) -> Result<RawFd, Error> {
     let result = unsafe {
         door_h::door_create(
-            server_procedure,
+            Some(server_procedure),
             cookie as *mut libc::c_void,
             attributes.get(),
         )
