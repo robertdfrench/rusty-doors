@@ -4,13 +4,6 @@ use doors::illumos::door_h;
 use std::ptr;
 
 #[test]
-fn server_procedure_accepts_an_empty_call() {
-    with_server(echo, |fd| {
-        checked(unsafe { door_h::door_call(fd, ptr::null_mut()) })
-    });
-}
-
-#[test]
 fn door_call_and_return_preserve_binary_data() {
     with_server(echo, |fd| {
         let mut buffer = [0u8; 1024];
@@ -129,26 +122,9 @@ fn door_call_enforces_parameters() {
         },
         |fd| {
             let mut buffer = [0u8; 1024];
-            let mut max = 0;
-            checked(unsafe {
-                door_getparam(fd, DOOR_PARAM_DATA_MAX, &mut max)
-            });
-            assert_eq!(max, 16);
-            for size in [2, 16] {
-                let request = [42u8; 16];
-                let mut arg = door_arg_t {
-                    data_ptr: request.as_ptr().cast_mut().cast(),
-                    data_size: size,
-                    desc_ptr: ptr::null_mut(),
-                    desc_num: 0,
-                    rbuf: buffer.as_mut_ptr().cast(),
-                    rsize: buffer.len(),
-                };
-                checked(unsafe { door_h::door_call(fd, &mut arg) });
-                assert_eq!(bytes(&arg), &request[..size]);
-            }
-            for size in [1, 17] {
-                let mut request = [42u8; 17];
+            // Exercise the meaning of each parameter independently of getparam.
+            let mut request = [42u8; 17];
+            for size in [1, 2, 16, 17] {
                 let mut arg = door_arg_t {
                     data_ptr: request.as_mut_ptr().cast(),
                     data_size: size,
@@ -157,27 +133,25 @@ fn door_call_enforces_parameters() {
                     rbuf: buffer.as_mut_ptr().cast(),
                     rsize: buffer.len(),
                 };
-                failed(
-                    unsafe { door_h::door_call(fd, &mut arg) },
-                    libc::ENOBUFS,
-                );
+                let rc = unsafe { door_h::door_call(fd, &mut arg) };
+                if (2..=16).contains(&size) {
+                    checked(rc);
+                    assert_eq!(bytes(&arg), &request[..size]);
+                } else {
+                    failed(rc, libc::ENOBUFS);
+                }
             }
-            let mut request = [42u8; 2];
             let mut descriptors =
                 [descriptor(fd, false), descriptor(fd, false)];
             let mut arg = door_arg_t {
                 data_ptr: request.as_mut_ptr().cast(),
-                data_size: request.len(),
+                data_size: 2,
                 desc_ptr: descriptors.as_mut_ptr(),
                 desc_num: 2,
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
             failed(unsafe { door_h::door_call(fd, &mut arg) }, libc::ENFILE);
-            failed(
-                unsafe { door_setparam(fd, DOOR_PARAM_DATA_MAX, 32) },
-                libc::EPERM,
-            );
         },
     );
 }

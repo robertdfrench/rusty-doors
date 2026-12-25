@@ -2,11 +2,8 @@
 //! test cases so their argument setup and return values are visible.
 
 pub use doors::illumos::{door_h::*, errno_h::errno, stropts_h::*};
-use std::ffi::CString;
 use std::io;
 use std::mem;
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
 
 pub const BINARY: &[u8] = b"\0\x01\xffdoor\0";
 pub const CONTENT: &[u8] = b"descriptor contents";
@@ -55,24 +52,6 @@ pub fn validate_created(
     assert_eq!(cookie_value, cookie as u64);
     assert_eq!(function, procedure as *const () as u64);
     assert_eq!(metadata.di_attributes & flags, flags);
-}
-
-pub fn path(root: &Path, name: &str) -> CString {
-    CString::new(root.join(format!("{name}.door")).as_os_str().as_bytes())
-        .unwrap()
-}
-
-#[track_caller]
-pub fn open(root: &Path, name: &str) -> i32 {
-    let path = path(root, name);
-    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR) };
-    assert!(
-        fd >= 0,
-        "{}: {}",
-        path.to_string_lossy(),
-        io::Error::last_os_error()
-    );
-    fd
 }
 
 pub fn bytes(arg: &door_arg_t) -> &[u8] {

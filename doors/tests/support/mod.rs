@@ -1,11 +1,14 @@
+mod directory;
 mod process;
 mod raw;
 
+pub use directory::TestDirectory;
+use directory::ENDPOINT;
 use doors::illumos::door_h;
-pub use process::{isolated, scenario, Scenario};
+pub use process::isolated;
 pub use raw::*;
+use std::ffi::CString;
 use std::fs;
-use std::path::Path;
 use std::ptr;
 
 pub fn with_server(
@@ -37,35 +40,22 @@ pub fn with_server(
 }
 
 pub fn with_setup(server: impl FnOnce(), client: impl FnOnce(i32)) {
-    scenario(
-        |s| {
-            let server = s.server("server");
-            s.spawn("client").finish();
-            server.finish();
-        },
-        |role| match role {
-            "server" => server(),
-            "client" => {
-                let fd = open(Path::new("."), "door");
-                let mut metadata = door_info_t::default();
-                checked(unsafe { door_h::door_info(fd, &mut metadata) });
-                assert_ne!(metadata.di_target, unsafe { libc::getpid() });
-                assert_eq!(metadata.di_attributes & DOOR_LOCAL, 0);
-                client(fd);
-                checked(unsafe { libc::close(fd) });
-            }
-            _ => panic!("unknown role {role}"),
-        },
-    );
+    process::pair(server, || {
+        let path = CString::new(ENDPOINT).unwrap();
+        let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR) };
+        assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+        let mut metadata = door_info_t::default();
+        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        assert_ne!(metadata.di_target, unsafe { libc::getpid() });
+        assert_eq!(metadata.di_attributes & DOOR_LOCAL, 0);
+        client(fd);
+        checked(unsafe { libc::close(fd) });
+    });
 }
 
 pub fn serve(fd: i32) {
-    serve_at(fd, "door");
-}
-
-pub fn serve_at(fd: i32, name: &str) {
-    let door_path = path(Path::new("."), name);
-    fs::File::create(format!("{name}.door")).unwrap();
+    let door_path = CString::new(ENDPOINT).unwrap();
+    fs::File::create(ENDPOINT).unwrap();
     checked(unsafe { fattach(fd, door_path.as_ptr()) });
     process::wait_for_shutdown();
     checked(unsafe { fdetach(door_path.as_ptr()) });
