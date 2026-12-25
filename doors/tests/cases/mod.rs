@@ -6,7 +6,7 @@ mod metadata;
 mod threads;
 mod unref;
 
-use doors::illumos::door_h::{self, door_desc_t};
+use doors::headers::door_h::{self, door_desc_t};
 use std::ptr;
 
 unsafe extern "C" fn empty(

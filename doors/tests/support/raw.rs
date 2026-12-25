@@ -1,7 +1,7 @@
 //! Shared assertions and test data. Keep the actual Doors calls in the
 //! test cases so their argument setup and return values are visible.
 
-pub use doors::illumos::{door_h::*, errno_h::errno, stropts_h::*};
+pub use doors::headers::{door_h::*, errno_h::errno, stropts_h::*};
 use std::io;
 use std::mem;
 

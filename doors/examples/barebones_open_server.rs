@@ -10,9 +10,9 @@
 //!
 //! The corresponding door client tests are located at
 //! /doors/tests/barebones_open_tests.rs in this repo.
-use doors::illumos::door_h;
-use doors::illumos::stropts_h;
-use doors::illumos::DoorFd;
+use doors::headers::door_h;
+use doors::headers::stropts_h;
+use doors::headers::DoorFd;
 use libc;
 use std::ffi::{CStr, CString};
 use std::fs;

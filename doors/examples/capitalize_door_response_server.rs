@@ -9,8 +9,8 @@
 //! support. This helps validate that the headers are expressed correctly in
 //! Rust.
 
-use doors::illumos::door_h;
-use doors::illumos::stropts_h;
+use doors::headers::door_h;
+use doors::headers::stropts_h;
 use libc;
 use std::cell::RefCell;
 use std::ffi::CString;

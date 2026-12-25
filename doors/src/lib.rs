@@ -15,20 +15,21 @@
 //!
 //! This crate makes it easier to interact with the Doors API from Rust. It can
 //! help you create clients, define server procedures, and open or create doors
-//! on the filesystem.
+//! on the filesystem. The [`headers`] module exposes the raw illumos bindings.
+//!
 //! [1]: https://github.com/robertdfrench/revolving-doors
 //! [2]: https://illumos.org/man/3C/door_create
 //! [3]: https://illumos.org
 pub use door_macros::server_procedure;
 
-pub mod illumos;
+pub mod headers;
 pub mod server;
 
-use crate::illumos::door_h::door_arg_t;
-use crate::illumos::door_h::door_call;
-use crate::illumos::errno_h::errno;
-use crate::illumos::DoorArg;
-use crate::illumos::DoorFd;
+use crate::headers::door_h::door_arg_t;
+use crate::headers::door_h::door_call;
+use crate::headers::errno_h::errno;
+use crate::headers::DoorArg;
+use crate::headers::DoorFd;
 use std::fs::File;
 use std::io;
 use std::os::fd::FromRawFd;
@@ -36,7 +37,7 @@ use std::os::fd::IntoRawFd;
 use std::os::fd::RawFd;
 use std::path::Path;
 
-pub use illumos::UCred;
+pub use headers::UCred;
 
 /// Failure conditions for [`door_call`].
 ///
@@ -74,7 +75,7 @@ pub enum DoorCallError {
 
     /// The desc_num argument is larger than the door's `DOOR_PARAM_DESC_MAX`
     /// parameter (see [`door_getparam(3C)`]), and the door does not have the
-    /// [`DOOR_REFUSE_DESC`][crate::illumos::door_h::DOOR_REFUSE_DESC] set.
+    /// [`DOOR_REFUSE_DESC`][crate::headers::door_h::DOOR_REFUSE_DESC] set.
     ///
     /// [`door_getparam(3C)`]: https://illumos.org/man/3C/door_getparam
     ENFILE,
@@ -87,7 +88,7 @@ pub enum DoorCallError {
     ENOBUFS,
 
     /// The desc_num argument is non-zero and the door has the
-    /// [`DOOR_REFUSE_DESC`][crate::illumos::door_h::DOOR_REFUSE_DESC] flag set.
+    /// [`DOOR_REFUSE_DESC`][crate::headers::door_h::DOOR_REFUSE_DESC] flag set.
     ENOTSUP,
 
     /// System could not create overflow area in caller for results.

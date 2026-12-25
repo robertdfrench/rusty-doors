@@ -1,4 +1,4 @@
-use doors::illumos::stropts_h::fdetach;
+use doors::headers::stropts_h::fdetach;
 use std::env;
 use std::ffi::CString;
 use std::fs;

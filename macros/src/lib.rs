@@ -91,7 +91,7 @@ pub fn server_procedure(_attr: TokenStream, item: TokenStream) -> TokenStream {
             cookie: *mut std::os::raw::c_void,
             argp: *mut std::os::raw::c_char,
             arg_size: usize,
-            dp: *mut doors::illumos::door_h::door_desc_t,
+            dp: *mut doors::headers::door_h::door_desc_t,
             n_desc: std::os::raw::c_uint,
          ) {
 
@@ -119,18 +119,18 @@ pub fn server_procedure(_attr: TokenStream, item: TokenStream) -> TokenStream {
             // Preparing for failure handling
             let return_code = match response.data {
                 Some(data) => unsafe {
-                    doors::illumos::door_h::door_return(
+                    doors::headers::door_h::door_return(
                         data.as_ref().as_ptr() as *mut std::os::raw::c_char,
                         data.as_ref().len(),
-                        response.descriptors.as_ptr() as *mut doors::illumos::door_h::door_desc_t,
+                        response.descriptors.as_ptr() as *mut doors::headers::door_h::door_desc_t,
                         response.num_descriptors,
                     )
                 },
                 None => unsafe {
-                    doors::illumos::door_h::door_return(
+                    doors::headers::door_h::door_return(
                         std::ptr::null_mut::<std::os::raw::c_char>(),
                         0,
-                        response.descriptors.as_ptr() as *mut doors::illumos::door_h::door_desc_t,
+                        response.descriptors.as_ptr() as *mut doors::headers::door_h::door_desc_t,
                         response.num_descriptors,
                     )
                 }

@@ -1,6 +1,6 @@
 use super::echo;
 use crate::support::*;
-use doors::illumos::door_h;
+use doors::headers::door_h;
 use std::ffi::CString;
 use std::fs;
 use std::os::fd::IntoRawFd;

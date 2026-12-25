@@ -9,7 +9,7 @@ moderately safer abstractions.
 ## Tests
 Run `watchparty make test` from the development host, or `make test`
 directly on illumos. To run just the descriptor tests, use
-`watchparty make test TEST_ARGS='--test illumos cases::descriptors'`.
+`watchparty make test TEST_ARGS='--test headers cases::descriptors'`.
 Run `make all` for the full build pipeline.
 
 The [integration tests](doors/tests/cases) exercise the raw illumos

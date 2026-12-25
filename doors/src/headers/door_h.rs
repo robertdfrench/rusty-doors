@@ -60,11 +60,10 @@ extern "C" {
     /// Turns a function into a file descriptor.
     ///
     /// The function in question must match the "Server Procedure" signature
-    /// [door_server_procedure_t][1]. 
+    /// [`door_server_procedure_t`].
     ///
     /// See [`DOOR_CREATE(3C)`] for more details.
     ///
-    /// [1]: type.door_server_procedure_t.html
     /// [`DOOR_CREATE(3C)`]: https://illumos.org/man/3c/door_create
     pub fn door_create(
         server_procedure: Option<door_server_procedure_t>,

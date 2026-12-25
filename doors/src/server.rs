@@ -7,11 +7,11 @@
  */
 //! Traits for easier Server Procedures
 
-use crate::illumos;
-use crate::illumos::door_h::door_desc_t;
-use crate::illumos::fattach;
-use crate::illumos::DoorAttributes;
-use crate::illumos::DoorFd;
+use crate::headers;
+use crate::headers::door_h::door_desc_t;
+use crate::headers::fattach;
+use crate::headers::DoorAttributes;
+use crate::headers::DoorFd;
 use libc;
 use std::ffi;
 use std::fs::File;
@@ -29,10 +29,10 @@ use std::path::Path;
 pub enum Error {
     InvalidPath(ffi::NulError),
     InstallJamb(std::io::Error),
-    AttachDoor(illumos::Error),
+    AttachDoor(headers::Error),
     OpenDoor(std::io::Error),
     DoorCall(libc::c_int),
-    CreateDoor(illumos::Error),
+    CreateDoor(headers::Error),
 }
 
 /// A Descriptor for the Door Server
@@ -47,7 +47,7 @@ impl Door {
     /// expose the door to the filesystem by default. It will assume that you
     /// are not using a door cookie, and that you do not need to set any
     /// [`DoorAttributes`].
-    pub fn create(sp: illumos::ServerProcedure) -> Result<Self, Error> {
+    pub fn create(sp: headers::ServerProcedure) -> Result<Self, Error> {
         let cookie = 0;
         let attrs = DoorAttributes::none();
         Self::create_with_cookie_and_attributes(sp, cookie, attrs)
@@ -57,7 +57,7 @@ impl Door {
     /// filesystem by default. It will use the door cookie that you provide, but
     /// will assume that you do not need to set any [`DoorAttributes`].
     pub fn create_with_cookie(
-        sp: illumos::ServerProcedure,
+        sp: headers::ServerProcedure,
         cookie: u64,
     ) -> Result<Self, Error> {
         let attrs = DoorAttributes::none();
@@ -68,7 +68,7 @@ impl Door {
     /// filesystem by default. It will use the [`DoorAttributes`] that you
     /// provide, but will assume that you are not using a door cookie.
     pub fn create_with_attributes(
-        sp: illumos::ServerProcedure,
+        sp: headers::ServerProcedure,
         attrs: DoorAttributes,
     ) -> Result<Self, Error> {
         let cookie = 0;
@@ -79,11 +79,11 @@ impl Door {
     /// door to the filesystem by default. It will use the [`DoorAttributes`]
     /// and cookie that you provide.
     pub fn create_with_cookie_and_attributes(
-        sp: illumos::ServerProcedure,
+        sp: headers::ServerProcedure,
         cookie: u64,
-        attrs: illumos::DoorAttributes,
+        attrs: headers::DoorAttributes,
     ) -> Result<Self, Error> {
-        match illumos::door_create(sp, cookie, attrs) {
+        match headers::door_create(sp, cookie, attrs) {
             Ok(fd) => Ok(Self(fd as RawFd)),
             Err(e) => Err(Error::CreateDoor(e)),
         }
@@ -124,7 +124,7 @@ impl Door {
 impl Drop for Door {
     fn drop(&mut self) {
         unsafe {
-            illumos::door_h::door_revoke(self.0);
+            headers::door_h::door_revoke(self.0);
         }
     }
 }

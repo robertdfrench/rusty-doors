@@ -4,7 +4,7 @@ mod raw;
 
 pub use directory::TestDirectory;
 use directory::ENDPOINT;
-use doors::illumos::door_h;
+use doors::headers::door_h;
 pub use process::isolated;
 pub use raw::*;
 use std::ffi::CString;

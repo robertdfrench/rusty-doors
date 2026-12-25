@@ -1,6 +1,6 @@
 use super::empty;
 use crate::support::*;
-use doors::illumos::door_h;
+use doors::headers::door_h;
 use std::mem;
 use std::ptr;
 
