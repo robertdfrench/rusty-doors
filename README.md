@@ -7,9 +7,15 @@ moderately safer abstractions.
 
 
 ## Tests
-Run `make test` on illumos to build the examples and run the unit,
-integration, and documentation tests. From the development host, use
-`watchparty make test`. Run `make all` for the full build pipeline.
+Run `watchparty make test` from the development host, or `make test`
+directly on illumos. To run just the descriptor tests, use
+`watchparty make test TEST_ARGS='--test illumos cases::descriptors'`.
+Run `make all` for the full build pipeline.
+
+The [integration tests](doors/tests/cases) exercise the raw illumos
+bindings. Each test keeps its server procedure and client assertions
+together. The test executable runs a fresh copy of the selected test
+for each process, so no separate example build is needed.
 
 
 ## Acknowledgements

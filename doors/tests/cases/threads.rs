@@ -1,33 +1,45 @@
-#![allow(dead_code)]
 use crate::support::*;
+use std::mem::MaybeUninit;
+use std::ptr;
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering::SeqCst};
+use std::sync::OnceLock;
 
-pub struct State {
-    pub fd: AtomicI32,
-    pub created: AtomicUsize,
-    pub setup: AtomicUsize,
-    pub depletion: AtomicUsize,
-    pub key: libc::pthread_key_t,
-    pub private: bool,
+const PTHREAD_CANCEL_DISABLE: i32 = 0x01;
+const PTHREAD_CANCEL_DEFERRED: i32 = 0x00;
+
+extern "C" {
+    fn pthread_setcancelstate(state: i32, oldstate: *mut i32) -> i32;
+    fn pthread_setcanceltype(kind: i32, oldtype: *mut i32) -> i32;
 }
 
+struct State {
+    fd: AtomicI32,
+    created: AtomicUsize,
+    setup: AtomicUsize,
+    depletion: AtomicUsize,
+    key: libc::pthread_key_t,
+    private: bool,
+}
+
+// Each server runs in a fresh process. Detached threads can use the
+// callback cookie until process exit, even after the test thread returns.
+static STATE: OnceLock<State> = OnceLock::new();
+
 impl State {
-    pub fn new(private: bool) -> Self {
+    fn init(private: bool) -> &'static Self {
         let mut key = MaybeUninit::<libc::pthread_key_t>::uninit();
         checked(unsafe { libc::pthread_key_create(key.as_mut_ptr(), None) });
-        Self {
+        STATE.get_or_init(|| Self {
             fd: AtomicI32::new(-1),
             created: AtomicUsize::new(0),
             setup: AtomicUsize::new(0),
             depletion: AtomicUsize::new(0),
             key: unsafe { key.assume_init() },
             private,
-        }
+        })
     }
 }
 
-pub fn select_legacy(state: &State) {
-    LEGACY_STATE.store(state as *const State as usize, SeqCst);
-}
 struct Start {
     startf: unsafe extern "C" fn(*mut libc::c_void) -> *mut libc::c_void,
     arg: *mut libc::c_void,
@@ -73,7 +85,7 @@ fn spawn_thread(
     rc
 }
 
-pub unsafe extern "C" fn create_thread(
+unsafe extern "C" fn create_thread(
     dip: *mut door_info_t,
     startf: Option<
         unsafe extern "C" fn(*mut libc::c_void) -> *mut libc::c_void,
@@ -96,7 +108,7 @@ pub unsafe extern "C" fn create_thread(
     }
 }
 
-pub unsafe extern "C" fn setup_thread(crcookie: *mut libc::c_void) {
+unsafe extern "C" fn setup_thread(crcookie: *mut libc::c_void) {
     let state = unsafe { &*crcookie.cast::<State>() };
     state.setup.fetch_add(1, SeqCst);
     checked(unsafe {
@@ -108,7 +120,6 @@ pub unsafe extern "C" fn setup_thread(crcookie: *mut libc::c_void) {
     checked(unsafe { libc::pthread_setspecific(state.key, crcookie) });
 }
 
-static LEGACY_STATE: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "C" fn legacy_start(
     cookie: *mut libc::c_void,
 ) -> *mut libc::c_void {
@@ -123,8 +134,8 @@ unsafe extern "C" fn legacy_start(
     ptr::null_mut()
 }
 
-pub unsafe extern "C" fn legacy_create(dip: *mut door_info_t) {
-    let state = unsafe { &*(LEGACY_STATE.load(SeqCst) as *const State) };
+unsafe extern "C" fn legacy_create(dip: *mut door_info_t) {
+    let state = STATE.get().unwrap();
     if state.created.load(SeqCst) != 0 {
         state.depletion.fetch_add(1, SeqCst);
         return;
@@ -142,7 +153,7 @@ pub unsafe extern "C" fn legacy_create(dip: *mut door_info_t) {
     ));
 }
 
-pub unsafe extern "C" fn report(
+unsafe extern "C" fn report(
     cookie: *mut libc::c_void,
     _argp: *mut libc::c_char,
     _arg_size: libc::size_t,
@@ -172,4 +183,96 @@ pub unsafe extern "C" fn report(
         cancellation as u64,
         cancellation_type as u64,
     ]);
+}
+
+fn check_creator(flags: door_attr_t) {
+    with_setup(
+        || {
+            let state = State::init(flags & DOOR_PRIVATE != 0);
+            let previous = unsafe { door_server_create(Some(legacy_create)) };
+            assert!(previous.is_some());
+            let cookie = state as *const State as *mut libc::c_void;
+            let fd = create(report, cookie, flags);
+            state.fd.store(fd, SeqCst);
+            serve(fd);
+            let replaced = unsafe { door_server_create(previous) };
+            assert_eq!(
+                replaced.map(|f| f as *const () as usize),
+                Some(legacy_create as *const () as usize)
+            );
+        },
+        |fd| {
+            let mut buffer = [0u8; 1024];
+            let arg = call(fd, &[], &mut [], &mut buffer);
+            let stats = decode(&arg);
+            assert_eq!(stats[0], 1);
+        },
+    );
+}
+
+#[test]
+fn door_server_create_installs_and_restores_the_creator() {
+    check_creator(DOOR_NO_CANCEL);
+}
+
+#[test]
+fn door_server_create_with_private_pool() {
+    check_creator(DOOR_PRIVATE);
+}
+
+fn check_pool(flags: door_attr_t, setup: Option<door_xcreate_thrsetup_func_t>) {
+    let setups = u64::from(setup.is_some());
+    let depletions = u64::from(flags & DOOR_NO_DEPLETION_CB == 0);
+    with_setup(
+        || {
+            let state = State::init(true);
+            let cookie = state as *const State as *mut libc::c_void;
+            let fd = unsafe {
+                door_xcreate(
+                    Some(report),
+                    cookie,
+                    flags,
+                    Some(create_thread),
+                    setup,
+                    cookie,
+                    1,
+                )
+            };
+            validate_created(
+                fd,
+                report,
+                cookie,
+                flags | DOOR_PRIVATE | DOOR_PRIVCREATE,
+            );
+            assert_eq!(state.created.load(SeqCst), 1);
+            assert_eq!(state.setup.load(SeqCst), setups as usize);
+            serve(fd);
+        },
+        |fd| {
+            let mut buffer = [0u8; 1024];
+            let arg = call(fd, &[], &mut [], &mut buffer);
+            let stats = decode(&arg);
+            assert_eq!(stats[0], 1);
+            assert_eq!(stats[1], setups);
+            assert_eq!(stats[2], depletions);
+            assert_eq!(stats[3], setups);
+            assert_eq!(stats[4], PTHREAD_CANCEL_DISABLE as u64);
+            assert_eq!(stats[5], PTHREAD_CANCEL_DEFERRED as u64);
+        },
+    );
+}
+
+#[test]
+fn door_xcreate_invokes_creation_setup_and_depletion_callbacks() {
+    check_pool(0, Some(setup_thread));
+}
+
+#[test]
+fn door_xcreate_accepts_a_null_setup_callback() {
+    check_pool(0, None);
+}
+
+#[test]
+fn door_no_depletion_cb_suppresses_further_creation() {
+    check_pool(DOOR_NO_DEPLETION_CB, Some(setup_thread));
 }

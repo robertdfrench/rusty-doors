@@ -1,44 +1,26 @@
-#![allow(dead_code, unused_imports)]
-
 pub use doors::illumos::{door_h::*, errno_h::errno, stropts_h::*};
-pub use std::ffi::CString;
-pub use std::fs;
-pub use std::io::{self, Write};
-pub use std::mem::{self, MaybeUninit};
-pub use std::os::unix::ffi::OsStrExt;
-pub use std::path::{Path, PathBuf};
-pub use std::ptr;
-pub use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering::SeqCst};
-pub use std::time::{Duration, Instant};
+use std::ffi::CString;
+use std::io;
+use std::mem;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 pub const BINARY: &[u8] = b"\0\x01\xffdoor\0";
 pub const CONTENT: &[u8] = b"descriptor contents";
-pub const PTHREAD_CANCEL_DISABLE: i32 = 0x01;
-pub const PTHREAD_CANCEL_DEFERRED: i32 = 0x00;
 
-extern "C" {
-    pub fn pthread_setcancelstate(state: i32, oldstate: *mut i32) -> i32;
-    pub fn pthread_setcanceltype(kind: i32, oldtype: *mut i32) -> i32;
-}
-
-pub fn args() -> (PathBuf, String) {
-    let mut args = std::env::args_os().skip(1);
-    let root = args.next().expect("expected a directory and endpoint name");
-    let name = args.next().expect("expected an endpoint name");
-    assert!(args.next().is_none());
-    (root.into(), name.into_string().unwrap())
-}
-
+#[track_caller]
 pub fn checked(rc: i32) {
     assert_eq!(rc, 0, "{}", io::Error::last_os_error());
 }
 
+#[track_caller]
 pub fn failed(rc: i32, expected: i32) {
     let actual = errno();
     assert_eq!(rc, -1);
     assert_eq!(actual, expected);
 }
 
+#[track_caller]
 pub fn info(fd: i32) -> door_info_t {
     let mut result = door_info_t::default();
     checked(unsafe { door_info(fd, &mut result) });
@@ -96,6 +78,7 @@ pub unsafe extern "C" fn empty(
     finish(&[], &mut []);
 }
 
+#[track_caller]
 pub fn validate_created(
     fd: i32,
     procedure: door_server_procedure_t,
@@ -111,6 +94,7 @@ pub fn validate_created(
     assert_eq!(metadata.di_attributes & flags, flags);
 }
 
+#[track_caller]
 pub fn create(
     procedure: door_server_procedure_t,
     cookie: *mut libc::c_void,
@@ -126,6 +110,7 @@ pub fn path(root: &Path, name: &str) -> CString {
         .unwrap()
 }
 
+#[track_caller]
 pub fn open(root: &Path, name: &str) -> i32 {
     let path = path(root, name);
     let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR) };
@@ -138,58 +123,16 @@ pub fn open(root: &Path, name: &str) -> i32 {
     fd
 }
 
-pub fn connect() -> i32 {
-    let (root, name) = args();
-    let fd = open(&root, &name);
+#[track_caller]
+pub fn connect(name: &str) -> i32 {
+    let fd = open(Path::new("."), name);
     let metadata = info(fd);
     assert_ne!(metadata.di_target, unsafe { libc::getpid() });
     assert_eq!(metadata.di_attributes & DOOR_LOCAL, 0);
     fd
 }
 
-pub fn run_server(fd: i32) -> ! {
-    run_server_with_cleanup(fd, || {});
-}
-
-pub fn run_server_with_cleanup(fd: i32, cleanup: impl FnOnce()) -> ! {
-    let (root, name) = args();
-    let door_path = path(&root, &name);
-    fs::File::create(root.join(format!("{name}.door"))).unwrap();
-    checked(unsafe { fattach(fd, door_path.as_ptr()) });
-    println!("READY");
-    io::stdout().flush().unwrap();
-    let mut command = String::new();
-    let mut attached = true;
-    loop {
-        command.clear();
-        if io::stdin().read_line(&mut command).unwrap() == 0 {
-            break;
-        }
-        match command.as_str() {
-            "stop\n" => break,
-            "detach\n" => {
-                checked(unsafe { fdetach(door_path.as_ptr()) });
-                attached = false;
-                println!("DETACHED");
-            }
-            "attach\n" => {
-                checked(unsafe { fattach(fd, door_path.as_ptr()) });
-                attached = true;
-                println!("ATTACHED");
-            }
-            _ => panic!("unknown command {command:?}"),
-        }
-        io::stdout().flush().unwrap();
-    }
-    if attached {
-        checked(unsafe { fdetach(door_path.as_ptr()) });
-    }
-    checked(unsafe { door_revoke(fd) });
-    cleanup();
-    io::stdout().flush().unwrap();
-    std::process::exit(0);
-}
-
+#[track_caller]
 pub fn call(
     fd: i32,
     data: &[u8],
@@ -226,6 +169,7 @@ pub fn decode(arg: &door_arg_t) -> Vec<u64> {
         .collect()
 }
 
+#[track_caller]
 pub fn check_echo(fd: i32) {
     let mut buffer = [0u8; 1024];
     let arg = call(fd, BINARY, &mut [], &mut buffer);
@@ -236,4 +180,16 @@ pub fn check_echo(fd: i32) {
         arg.data_ptr as usize + arg.data_size <= arg.rbuf as usize + arg.rsize
     );
     assert_eq!(arg.desc_num, 0);
+}
+
+pub unsafe extern "C" fn echo(
+    _cookie: *mut libc::c_void,
+    argp: *mut libc::c_char,
+    arg_size: libc::size_t,
+    _dp: *mut door_desc_t,
+    n_desc: libc::c_uint,
+) {
+    let data = unsafe { request(argp, arg_size) };
+    assert_eq!(n_desc, 0);
+    finish(data, &mut []);
 }

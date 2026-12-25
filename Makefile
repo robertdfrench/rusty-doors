@@ -44,6 +44,6 @@ publish: ##: Publish all crates in this workspace to crates.io
 	cargo publish --package door-macros
 	cargo publish --package doors
 
-test: build ##: Run unit, integration, and documentation tests
+test: ##: Run unit, integration, and documentation tests
 	@$(banner)
 	cargo test $(TEST_ARGS)
