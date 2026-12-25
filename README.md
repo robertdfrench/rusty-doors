@@ -7,8 +7,9 @@ moderately safer abstractions.
 
 
 ## Tests
-Run `make tests` to run the unit tests, and run `make all` to run the
-full build pipeline.
+Run `make test` on illumos to build the examples and run the unit,
+integration, and documentation tests. From the development host, use
+`watchparty make test`. Run `make all` for the full build pipeline.
 
 
 ## Acknowledgements

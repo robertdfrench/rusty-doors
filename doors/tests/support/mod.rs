@@ -186,27 +186,23 @@ impl Scenario {
         }
     }
 
-    pub fn spawn(&mut self, role: &str, case: &str, name: &str) -> usize {
-        let mut command = Command::new(std::env::current_exe().unwrap());
-        command.args([
-            "--exact",
-            "peer_process",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-            "--format=terse",
-        ]);
-        command
-            .env("DOORS_TEST_ROLE", role)
-            .env("DOORS_TEST_CASE", case)
-            .env("DOORS_TEST_ROOT", &self.root)
-            .env("DOORS_TEST_NAME", name);
-        self.spawn_command(command, format!("{role}/{case}/{name}"))
-    }
-
-    pub fn spawn_command(&mut self, command: Command, name: String) -> usize {
+    pub fn spawn(&mut self, example: &str, name: &str) -> usize {
+        let test_executable = std::env::current_exe().unwrap();
+        let executable = test_executable
+            .ancestors()
+            .map(|directory| directory.join("examples").join(example))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| {
+                panic!(
+                    "example {example} not found; \
+                     run cargo build --examples first"
+                )
+            });
+        let mut command = Command::new(executable);
+        command.arg(&self.root).arg(name);
         let index = self.peers.len();
-        self.peers.push(Peer::spawn(command, name));
+        self.peers
+            .push(Peer::spawn(command, format!("{example}/{name}")));
         index
     }
 
@@ -214,19 +210,19 @@ impl Scenario {
         &mut self.peers[index]
     }
 
-    pub fn server(&mut self, case: &str, name: &str) -> usize {
-        let index = self.spawn("server", case, name);
+    pub fn server(&mut self, example: &str, name: &str) -> usize {
+        let index = self.spawn(example, name);
         self.peer(index).line("READY");
         index
     }
 
-    pub fn client(&mut self, case: &str, name: &str) -> String {
-        let index = self.spawn("client", case, name);
+    pub fn client(&mut self, example: &str, name: &str) -> String {
+        let index = self.spawn(example, name);
         self.peer(index).success()
     }
 
-    pub fn worker(&mut self, case: &str) {
-        let index = self.spawn("worker", case, "unused");
+    pub fn worker(&mut self, example: &str) {
+        let index = self.spawn(example, "unused");
         self.peer(index).success();
     }
 }
@@ -250,5 +246,3 @@ impl Drop for Scenario {
         let _ = fs::remove_dir_all(&self.root);
     }
 }
-
-pub mod peer;
