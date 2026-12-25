@@ -37,7 +37,7 @@ fn check_unref(flags: door_attr_t, expected: usize) {
             while UNREF_COUNT.load(SeqCst) < count {
                 let copy = unsafe { libc::dup(fd) };
                 assert!(copy >= 0);
-                checked(unsafe { libc::close(copy) });
+                assert_success!(unsafe { libc::close(copy) });
                 assert!(
                     Instant::now() < deadline,
                     "unref notification {count}"
@@ -46,9 +46,9 @@ fn check_unref(flags: door_attr_t, expected: usize) {
             }
         }
         let mut metadata = door_info_t::default();
-        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
         assert!(metadata.di_attributes & DOOR_IS_UNREF != 0);
-        checked(unsafe { door_revoke(fd) });
+        assert_success!(unsafe { door_revoke(fd) });
     });
 }
 

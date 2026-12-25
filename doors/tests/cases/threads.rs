@@ -49,9 +49,9 @@ fn spawn_thread(
 ) -> i32 {
     let start = Box::into_raw(Box::new(Start { startf, arg }));
     let mut attr = MaybeUninit::<libc::pthread_attr_t>::uninit();
-    checked(unsafe { libc::pthread_attr_init(attr.as_mut_ptr()) });
+    assert_success!(unsafe { libc::pthread_attr_init(attr.as_mut_ptr()) });
     let mut attr = unsafe { attr.assume_init() };
-    checked(unsafe {
+    assert_success!(unsafe {
         libc::pthread_attr_setdetachstate(
             &mut attr,
             libc::PTHREAD_CREATE_DETACHED,
@@ -66,7 +66,7 @@ fn spawn_thread(
             start.cast(),
         )
     };
-    checked(unsafe { libc::pthread_attr_destroy(&mut attr) });
+    assert_success!(unsafe { libc::pthread_attr_destroy(&mut attr) });
     if rc != 0 {
         unsafe {
             drop(Box::from_raw(start));
@@ -111,7 +111,7 @@ unsafe extern "C" fn legacy_start(
         while state.fd.load(SeqCst) < 0 {
             std::thread::yield_now();
         }
-        checked(unsafe { door_bind(state.fd.load(SeqCst)) });
+        assert_success!(unsafe { door_bind(state.fd.load(SeqCst)) });
     }
     unsafe { door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
     ptr::null_mut()
@@ -130,7 +130,7 @@ unsafe extern "C" fn legacy_create(dip: *mut door_info_t) {
         assert!(dip.is_null());
     }
     state.created.fetch_add(1, SeqCst);
-    checked(spawn_thread(
+    assert_success!(spawn_thread(
         legacy_start,
         state as *const State as *mut libc::c_void,
     ));
@@ -146,8 +146,8 @@ fn check_creator(flags: door_attr_t) {
             let fd = unsafe { door_h::door_create(Some(empty), cookie, flags) };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             let mut metadata = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut metadata) });
-            validate_created(&metadata, empty, cookie, flags);
+            assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
+            assert_created!(&metadata, empty, cookie, flags);
             state.fd.store(fd, SeqCst);
             serve(fd);
             assert_eq!(state.created.load(SeqCst), 1);
@@ -157,7 +157,7 @@ fn check_creator(flags: door_attr_t) {
                 Some(legacy_create as *const () as usize)
             );
         },
-        |fd| checked(unsafe { door_h::door_call(fd, ptr::null_mut()) }),
+        |fd| assert_success!(unsafe { door_h::door_call(fd, ptr::null_mut()) }),
     );
 }
 
@@ -191,8 +191,8 @@ fn check_pool(flags: door_attr_t, setup: Option<door_xcreate_thrsetup_func_t>) {
             };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             let mut metadata = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut metadata) });
-            validate_created(
+            assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
+            assert_created!(
                 &metadata,
                 empty,
                 cookie,
@@ -203,7 +203,7 @@ fn check_pool(flags: door_attr_t, setup: Option<door_xcreate_thrsetup_func_t>) {
             assert_eq!(state.setup.load(SeqCst), setups);
             assert_eq!(state.depletion.load(SeqCst), depletions);
         },
-        |fd| checked(unsafe { door_h::door_call(fd, ptr::null_mut()) }),
+        |fd| assert_success!(unsafe { door_h::door_call(fd, ptr::null_mut()) }),
     );
 }
 

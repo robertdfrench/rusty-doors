@@ -13,13 +13,13 @@ fn door_ucred_and_cred_identify_the_client() {
         _n_desc: libc::c_uint,
     ) {
         let mut credential = ptr::null_mut();
-        checked(unsafe { door_ucred(&mut credential) });
+        assert_success!(unsafe { door_ucred(&mut credential) });
         assert!(!credential.is_null());
         let original = credential;
-        checked(unsafe { door_ucred(&mut credential) });
+        assert_success!(unsafe { door_ucred(&mut credential) });
         assert_eq!(credential, original);
         let mut old: door_cred_t = unsafe { mem::zeroed() };
-        checked(unsafe { door_cred(&mut old) });
+        assert_success!(unsafe { door_cred(&mut old) });
         let result = unsafe {
             [
                 libc::ucred_getpid(credential) as u64,
@@ -53,7 +53,7 @@ fn door_ucred_and_cred_identify_the_client() {
     with_server(serve, |fd| {
         let mut buffer = [0u8; 1024];
         let mut metadata = door_info_t::default();
-        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
         let mut arg = door_arg_t {
             data_ptr: ptr::null_mut(),
             data_size: 0,
@@ -62,7 +62,7 @@ fn door_ucred_and_cred_identify_the_client() {
             rbuf: buffer.as_mut_ptr().cast(),
             rsize: buffer.len(),
         };
-        checked(unsafe { door_h::door_call(fd, &mut arg) });
+        assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
         let actual = decode(&arg);
         let expected = unsafe {
             [

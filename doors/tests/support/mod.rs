@@ -26,8 +26,8 @@ pub fn with_server(
             };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             let mut metadata = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut metadata) });
-            validate_created(
+            assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
+            assert_created!(
                 &metadata,
                 procedure,
                 ptr::null_mut(),
@@ -45,19 +45,19 @@ pub fn with_setup(server: impl FnOnce(), client: impl FnOnce(i32)) {
         let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR) };
         assert!(fd >= 0, "{}", std::io::Error::last_os_error());
         let mut metadata = door_info_t::default();
-        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
         assert_ne!(metadata.di_target, unsafe { libc::getpid() });
         assert_eq!(metadata.di_attributes & DOOR_LOCAL, 0);
         client(fd);
-        checked(unsafe { libc::close(fd) });
+        assert_success!(unsafe { libc::close(fd) });
     });
 }
 
 pub fn serve(fd: i32) {
     let door_path = CString::new(ENDPOINT).unwrap();
     fs::File::create(ENDPOINT).unwrap();
-    checked(unsafe { fattach(fd, door_path.as_ptr()) });
+    assert_success!(unsafe { fattach(fd, door_path.as_ptr()) });
     process::wait_for_shutdown();
-    checked(unsafe { fdetach(door_path.as_ptr()) });
-    checked(unsafe { door_revoke(fd) });
+    assert_success!(unsafe { fdetach(door_path.as_ptr()) });
+    assert_success!(unsafe { door_revoke(fd) });
 }

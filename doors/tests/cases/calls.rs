@@ -15,7 +15,7 @@ fn door_call_and_return_preserve_binary_data() {
             rbuf: buffer.as_mut_ptr().cast(),
             rsize: buffer.len(),
         };
-        checked(unsafe { door_h::door_call(fd, &mut arg) });
+        assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
         assert_eq!(bytes(&arg), BINARY);
         assert_eq!(arg.rbuf, buffer.as_mut_ptr().cast());
         assert!(arg.data_ptr as usize >= arg.rbuf as usize);
@@ -61,11 +61,11 @@ fn door_call_reports_a_replacement_mapping() {
             rbuf: buffer.as_mut_ptr().cast(),
             rsize: buffer.len(),
         };
-        checked(unsafe { door_h::door_call(fd, &mut arg) });
+        assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
         assert_ne!(arg.rbuf, buffer.as_mut_ptr().cast());
         assert!(arg.rsize >= 16384);
         assert_eq!(bytes(&arg), &[0x5a; 16384]);
-        checked(unsafe { libc::munmap(arg.rbuf.cast(), arg.rsize) });
+        assert_success!(unsafe { libc::munmap(arg.rbuf.cast(), arg.rsize) });
     });
 }
 
@@ -79,7 +79,7 @@ fn door_return_reports_failure_and_can_be_retried() {
         _n_desc: libc::c_uint,
     ) {
         let byte = 42u8;
-        failed(
+        assert_failed!(
             unsafe {
                 door_h::door_return(
                     (&byte as *const u8).cast_mut().cast(),
@@ -100,7 +100,7 @@ fn door_return_reports_failure_and_can_be_retried() {
     }
 
     with_server(serve, |fd| {
-        checked(unsafe { door_h::door_call(fd, ptr::null_mut()) })
+        assert_success!(unsafe { door_h::door_call(fd, ptr::null_mut()) })
     });
 }
 
@@ -113,11 +113,17 @@ fn door_call_enforces_parameters() {
             };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             let mut metadata = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut metadata) });
-            validate_created(&metadata, echo, ptr::null_mut(), DOOR_NO_CANCEL);
-            checked(unsafe { door_setparam(fd, DOOR_PARAM_DATA_MAX, 16) });
-            checked(unsafe { door_setparam(fd, DOOR_PARAM_DATA_MIN, 2) });
-            checked(unsafe { door_setparam(fd, DOOR_PARAM_DESC_MAX, 1) });
+            assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
+            assert_created!(&metadata, echo, ptr::null_mut(), DOOR_NO_CANCEL);
+            assert_success!(unsafe {
+                door_setparam(fd, DOOR_PARAM_DATA_MAX, 16)
+            });
+            assert_success!(unsafe {
+                door_setparam(fd, DOOR_PARAM_DATA_MIN, 2)
+            });
+            assert_success!(unsafe {
+                door_setparam(fd, DOOR_PARAM_DESC_MAX, 1)
+            });
             serve(fd);
         },
         |fd| {
@@ -133,12 +139,14 @@ fn door_call_enforces_parameters() {
                     rbuf: buffer.as_mut_ptr().cast(),
                     rsize: buffer.len(),
                 };
-                let rc = unsafe { door_h::door_call(fd, &mut arg) };
                 if (2..=16).contains(&size) {
-                    checked(rc);
+                    assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
                     assert_eq!(bytes(&arg), &request[..size]);
                 } else {
-                    failed(rc, libc::ENOBUFS);
+                    assert_failed!(
+                        unsafe { door_h::door_call(fd, &mut arg) },
+                        libc::ENOBUFS
+                    );
                 }
             }
             let mut descriptors =
@@ -151,7 +159,10 @@ fn door_call_enforces_parameters() {
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
-            failed(unsafe { door_h::door_call(fd, &mut arg) }, libc::ENFILE);
+            assert_failed!(
+                unsafe { door_h::door_call(fd, &mut arg) },
+                libc::ENFILE
+            );
         },
     );
 }

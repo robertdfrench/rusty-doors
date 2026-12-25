@@ -28,7 +28,7 @@ fn request_descriptors_are_retained_or_released_individually() {
             };
             assert_eq!(size as usize, CONTENT.len());
             assert_eq!(&contents[..size as usize], CONTENT);
-            checked(unsafe { libc::close(fd) });
+            assert_success!(unsafe { libc::close(fd) });
         }
         let reply = b"received";
         let rc = unsafe {
@@ -61,10 +61,13 @@ fn request_descriptors_are_retained_or_released_individually() {
             rbuf: buffer.as_mut_ptr().cast(),
             rsize: buffer.len(),
         };
-        checked(unsafe { door_h::door_call(fd, &mut arg) });
+        assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
         assert_eq!(bytes(&arg), b"received");
-        failed(unsafe { libc::fcntl(released, libc::F_GETFD) }, libc::EBADF);
-        checked(unsafe { libc::close(retained) });
+        assert_failed!(
+            unsafe { libc::fcntl(released, libc::F_GETFD) },
+            libc::EBADF
+        );
+        assert_success!(unsafe { libc::close(retained) });
     });
 }
 
@@ -80,7 +83,7 @@ fn descriptor_arrays_and_release_work_in_responses() {
     ) {
         let data = unsafe { request(argp, arg_size) };
         if data == b"closed?" {
-            failed(
+            assert_failed!(
                 unsafe { libc::fcntl(LAST_FD.load(SeqCst), libc::F_GETFD) },
                 libc::EBADF,
             );
@@ -132,8 +135,8 @@ fn descriptor_arrays_and_release_work_in_responses() {
             };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             let mut metadata = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut metadata) });
-            validate_created(&metadata, output, cookie, DOOR_NO_CANCEL);
+            assert_success!(unsafe { door_h::door_info(fd, &mut metadata) });
+            assert_created!(&metadata, output, cookie, DOOR_NO_CANCEL);
             serve(fd);
         },
         |fd| {
@@ -146,7 +149,7 @@ fn descriptor_arrays_and_release_work_in_responses() {
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
-            checked(unsafe { door_h::door_call(fd, &mut arg) });
+            assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
             assert_eq!(bytes(&arg), b"descriptors");
             assert_eq!(arg.desc_num, 2);
             assert!(!arg.desc_ptr.is_null());
@@ -160,7 +163,7 @@ fn descriptor_arrays_and_release_work_in_responses() {
                 };
                 assert_eq!(size as usize, CONTENT.len());
                 assert_eq!(&data[..size as usize], CONTENT);
-                checked(unsafe { libc::close(received) });
+                assert_success!(unsafe { libc::close(received) });
             }
             let request = b"closed?";
             let mut arg = door_arg_t {
@@ -171,7 +174,7 @@ fn descriptor_arrays_and_release_work_in_responses() {
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
-            checked(unsafe { door_h::door_call(fd, &mut arg) });
+            assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
             assert_eq!(bytes(&arg), b"closed");
         },
     );
@@ -208,7 +211,7 @@ fn returned_door_descriptor_identifies_a_callable_door() {
             };
             assert!(fd >= 0, "{}", std::io::Error::last_os_error());
             serve(fd);
-            checked(unsafe { door_h::door_revoke(target) });
+            assert_success!(unsafe { door_h::door_revoke(target) });
         },
         |fd| {
             let mut buffer = [0u8; 1024];
@@ -220,7 +223,7 @@ fn returned_door_descriptor_identifies_a_callable_door() {
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
-            checked(unsafe { door_h::door_call(fd, &mut arg) });
+            assert_success!(unsafe { door_h::door_call(fd, &mut arg) });
             assert_eq!(arg.desc_num, 1);
             assert!(!arg.desc_ptr.is_null());
             let desc = unsafe { &*arg.desc_ptr };
@@ -230,8 +233,10 @@ fn returned_door_descriptor_identifies_a_callable_door() {
 
             let mut sender = door_info_t::default();
             let mut target = door_info_t::default();
-            checked(unsafe { door_h::door_info(fd, &mut sender) });
-            checked(unsafe { door_h::door_info(received, &mut target) });
+            assert_success!(unsafe { door_h::door_info(fd, &mut sender) });
+            assert_success!(unsafe {
+                door_h::door_info(received, &mut target)
+            });
             let sender_id = sender.di_uniquifier;
             let target_id = target.di_uniquifier;
             assert_ne!(id, sender_id);
@@ -246,9 +251,9 @@ fn returned_door_descriptor_identifies_a_callable_door() {
                 rbuf: buffer.as_mut_ptr().cast(),
                 rsize: buffer.len(),
             };
-            checked(unsafe { door_h::door_call(received, &mut arg) });
+            assert_success!(unsafe { door_h::door_call(received, &mut arg) });
             assert_eq!(bytes(&arg), BINARY);
-            checked(unsafe { libc::close(received) });
+            assert_success!(unsafe { libc::close(received) });
         },
     );
 }
