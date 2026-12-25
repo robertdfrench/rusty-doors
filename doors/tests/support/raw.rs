@@ -1,3 +1,6 @@
+//! Shared assertions and test data. Keep the actual Doors calls in the
+//! test cases so their argument setup and return values are visible.
+
 pub use doors::illumos::{door_h::*, errno_h::errno, stropts_h::*};
 use std::ffi::CString;
 use std::io;
@@ -20,34 +23,6 @@ pub fn failed(rc: i32, expected: i32) {
     assert_eq!(actual, expected);
 }
 
-#[track_caller]
-pub fn info(fd: i32) -> door_info_t {
-    let mut result = door_info_t::default();
-    checked(unsafe { door_info(fd, &mut result) });
-    result
-}
-
-pub fn finish(data: &[u8], descriptors: &mut [door_desc_t]) -> ! {
-    let rc = unsafe {
-        door_return(
-            data.as_ptr() as *mut libc::c_char,
-            data.len(),
-            descriptors.as_mut_ptr(),
-            descriptors.len().try_into().unwrap(),
-        )
-    };
-    panic!("door_return returned {rc}: {}", io::Error::last_os_error());
-}
-
-pub fn words(values: &[u64]) -> ! {
-    let mut data = [0u8; 128];
-    assert!(values.len() <= data.len() / 8);
-    for (slot, value) in data.chunks_exact_mut(8).zip(values) {
-        slot.copy_from_slice(&value.to_ne_bytes());
-    }
-    finish(&data[..values.len() * 8], &mut []);
-}
-
 pub fn descriptor(fd: i32, release: bool) -> door_desc_t {
     let mut result: door_desc_t = unsafe { mem::zeroed() };
     result.d_attributes =
@@ -68,41 +43,18 @@ pub unsafe fn request<'a>(argp: *mut libc::c_char, size: usize) -> &'a [u8] {
     }
 }
 
-pub unsafe extern "C" fn empty(
-    _cookie: *mut libc::c_void,
-    _argp: *mut libc::c_char,
-    _arg_size: libc::size_t,
-    _dp: *mut door_desc_t,
-    _n_desc: libc::c_uint,
-) {
-    finish(&[], &mut []);
-}
-
 #[track_caller]
 pub fn validate_created(
-    fd: i32,
+    metadata: &door_info_t,
     procedure: door_server_procedure_t,
     cookie: *mut libc::c_void,
     flags: door_attr_t,
 ) {
-    assert!(fd >= 0, "door_create: {}", io::Error::last_os_error());
-    let metadata = info(fd);
     let cookie_value = metadata.di_data;
     let function = metadata.di_proc;
     assert_eq!(cookie_value, cookie as u64);
     assert_eq!(function, procedure as *const () as u64);
     assert_eq!(metadata.di_attributes & flags, flags);
-}
-
-#[track_caller]
-pub fn create(
-    procedure: door_server_procedure_t,
-    cookie: *mut libc::c_void,
-    flags: door_attr_t,
-) -> i32 {
-    let fd = unsafe { door_create(Some(procedure), cookie, flags) };
-    validate_created(fd, procedure, cookie, flags);
-    fd
 }
 
 pub fn path(root: &Path, name: &str) -> CString {
@@ -123,34 +75,6 @@ pub fn open(root: &Path, name: &str) -> i32 {
     fd
 }
 
-#[track_caller]
-pub fn connect(name: &str) -> i32 {
-    let fd = open(Path::new("."), name);
-    let metadata = info(fd);
-    assert_ne!(metadata.di_target, unsafe { libc::getpid() });
-    assert_eq!(metadata.di_attributes & DOOR_LOCAL, 0);
-    fd
-}
-
-#[track_caller]
-pub fn call(
-    fd: i32,
-    data: &[u8],
-    descriptors: &mut [door_desc_t],
-    buffer: &mut [u8],
-) -> door_arg_t {
-    let mut arg = door_arg_t {
-        data_ptr: data.as_ptr() as *mut libc::c_char,
-        data_size: data.len(),
-        desc_ptr: descriptors.as_mut_ptr(),
-        desc_num: descriptors.len().try_into().unwrap(),
-        rbuf: buffer.as_mut_ptr().cast(),
-        rsize: buffer.len(),
-    };
-    checked(unsafe { door_call(fd, &mut arg) });
-    arg
-}
-
 pub fn bytes(arg: &door_arg_t) -> &[u8] {
     if arg.data_size == 0 {
         &[]
@@ -167,29 +91,4 @@ pub fn decode(arg: &door_arg_t) -> Vec<u64> {
         .chunks_exact(8)
         .map(|word| u64::from_ne_bytes(word.try_into().unwrap()))
         .collect()
-}
-
-#[track_caller]
-pub fn check_echo(fd: i32) {
-    let mut buffer = [0u8; 1024];
-    let arg = call(fd, BINARY, &mut [], &mut buffer);
-    assert_eq!(bytes(&arg), BINARY);
-    assert_eq!(arg.rbuf, buffer.as_mut_ptr().cast());
-    assert!(arg.data_ptr as usize >= arg.rbuf as usize);
-    assert!(
-        arg.data_ptr as usize + arg.data_size <= arg.rbuf as usize + arg.rsize
-    );
-    assert_eq!(arg.desc_num, 0);
-}
-
-pub unsafe extern "C" fn echo(
-    _cookie: *mut libc::c_void,
-    argp: *mut libc::c_char,
-    arg_size: libc::size_t,
-    _dp: *mut door_desc_t,
-    n_desc: libc::c_uint,
-) {
-    let data = unsafe { request(argp, arg_size) };
-    assert_eq!(n_desc, 0);
-    finish(data, &mut []);
 }

@@ -1,4 +1,5 @@
 use crate::support::*;
+use doors::illumos::door_h;
 use std::mem;
 use std::ptr;
 
@@ -35,13 +36,33 @@ fn door_ucred_and_cred_identify_the_client() {
             ]
         };
         unsafe { libc::ucred_free(credential) };
-        words(&result);
+        let rc = unsafe {
+            door_h::door_return(
+                result.as_ptr().cast_mut().cast(),
+                std::mem::size_of_val(&result),
+                ptr::null_mut(),
+                0,
+            )
+        };
+        panic!(
+            "door_return returned {rc}: {}",
+            std::io::Error::last_os_error()
+        );
     }
 
     with_server(serve, |fd| {
         let mut buffer = [0u8; 1024];
-        let metadata = info(fd);
-        let arg = call(fd, &[], &mut [], &mut buffer);
+        let mut metadata = door_info_t::default();
+        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        let mut arg = door_arg_t {
+            data_ptr: ptr::null_mut(),
+            data_size: 0,
+            desc_ptr: ptr::null_mut(),
+            desc_num: 0,
+            rbuf: buffer.as_mut_ptr().cast(),
+            rsize: buffer.len(),
+        };
+        checked(unsafe { door_h::door_call(fd, &mut arg) });
         let actual = decode(&arg);
         let expected = unsafe {
             [

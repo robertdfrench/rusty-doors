@@ -1,4 +1,5 @@
 use crate::support::*;
+use doors::illumos::door_h;
 use std::mem::MaybeUninit;
 use std::ptr;
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering::SeqCst};
@@ -130,7 +131,7 @@ unsafe extern "C" fn legacy_start(
         }
         checked(unsafe { door_bind(state.fd.load(SeqCst)) });
     }
-    unsafe { door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
+    unsafe { door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
     ptr::null_mut()
 }
 
@@ -175,14 +176,26 @@ unsafe extern "C" fn report(
     });
     let thread_setup =
         unsafe { libc::pthread_getspecific(state.key) } == cookie;
-    words(&[
+    let stats = [
         state.created.load(SeqCst) as u64,
         state.setup.load(SeqCst) as u64,
         state.depletion.load(SeqCst) as u64,
         thread_setup as u64,
         cancellation as u64,
         cancellation_type as u64,
-    ]);
+    ];
+    let rc = unsafe {
+        door_h::door_return(
+            stats.as_ptr().cast_mut().cast(),
+            std::mem::size_of_val(&stats),
+            ptr::null_mut(),
+            0,
+        )
+    };
+    panic!(
+        "door_return returned {rc}: {}",
+        std::io::Error::last_os_error()
+    );
 }
 
 fn check_creator(flags: door_attr_t) {
@@ -192,7 +205,12 @@ fn check_creator(flags: door_attr_t) {
             let previous = unsafe { door_server_create(Some(legacy_create)) };
             assert!(previous.is_some());
             let cookie = state as *const State as *mut libc::c_void;
-            let fd = create(report, cookie, flags);
+            let fd =
+                unsafe { door_h::door_create(Some(report), cookie, flags) };
+            assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+            let mut metadata = door_info_t::default();
+            checked(unsafe { door_h::door_info(fd, &mut metadata) });
+            validate_created(&metadata, report, cookie, flags);
             state.fd.store(fd, SeqCst);
             serve(fd);
             let replaced = unsafe { door_server_create(previous) };
@@ -203,7 +221,15 @@ fn check_creator(flags: door_attr_t) {
         },
         |fd| {
             let mut buffer = [0u8; 1024];
-            let arg = call(fd, &[], &mut [], &mut buffer);
+            let mut arg = door_arg_t {
+                data_ptr: ptr::null_mut(),
+                data_size: 0,
+                desc_ptr: ptr::null_mut(),
+                desc_num: 0,
+                rbuf: buffer.as_mut_ptr().cast(),
+                rsize: buffer.len(),
+            };
+            checked(unsafe { door_h::door_call(fd, &mut arg) });
             let stats = decode(&arg);
             assert_eq!(stats[0], 1);
         },
@@ -238,8 +264,11 @@ fn check_pool(flags: door_attr_t, setup: Option<door_xcreate_thrsetup_func_t>) {
                     1,
                 )
             };
+            assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+            let mut metadata = door_info_t::default();
+            checked(unsafe { door_h::door_info(fd, &mut metadata) });
             validate_created(
-                fd,
+                &metadata,
                 report,
                 cookie,
                 flags | DOOR_PRIVATE | DOOR_PRIVCREATE,
@@ -250,7 +279,15 @@ fn check_pool(flags: door_attr_t, setup: Option<door_xcreate_thrsetup_func_t>) {
         },
         |fd| {
             let mut buffer = [0u8; 1024];
-            let arg = call(fd, &[], &mut [], &mut buffer);
+            let mut arg = door_arg_t {
+                data_ptr: ptr::null_mut(),
+                data_size: 0,
+                desc_ptr: ptr::null_mut(),
+                desc_num: 0,
+                rbuf: buffer.as_mut_ptr().cast(),
+                rsize: buffer.len(),
+            };
+            checked(unsafe { door_h::door_call(fd, &mut arg) });
             let stats = decode(&arg);
             assert_eq!(stats[0], 1);
             assert_eq!(stats[1], setups);

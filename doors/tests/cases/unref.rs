@@ -1,4 +1,5 @@
 use crate::support::*;
+use doors::illumos::door_h;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
@@ -17,13 +18,19 @@ unsafe extern "C" fn unreferenced(
     assert!(dp.is_null());
     assert_eq!(n_desc, 0);
     UNREF_COUNT.fetch_add(1, SeqCst);
-    finish(&[], &mut []);
+    let rc =
+        unsafe { door_h::door_return(ptr::null_mut(), 0, ptr::null_mut(), 0) };
+    panic!(
+        "door_return returned {rc}: {}",
+        std::io::Error::last_os_error()
+    );
 }
 
 fn check_unref(flags: door_attr_t, expected: usize) {
     isolated(|| {
-        let fd =
-            unsafe { door_create(Some(unreferenced), ptr::null_mut(), flags) };
+        let fd = unsafe {
+            door_h::door_create(Some(unreferenced), ptr::null_mut(), flags)
+        };
         assert!(fd >= 0);
         for count in 1..=expected {
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -38,7 +45,9 @@ fn check_unref(flags: door_attr_t, expected: usize) {
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
-        assert!(info(fd).di_attributes & DOOR_IS_UNREF != 0);
+        let mut metadata = door_info_t::default();
+        checked(unsafe { door_h::door_info(fd, &mut metadata) });
+        assert!(metadata.di_attributes & DOOR_IS_UNREF != 0);
         checked(unsafe { door_revoke(fd) });
     });
 }
