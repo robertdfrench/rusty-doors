@@ -2,10 +2,9 @@ mod process;
 mod raw;
 
 use doors::illumos::door_h;
-pub use process::{isolated, notify, scenario, Scenario};
+pub use process::{isolated, scenario, Scenario};
 pub use raw::*;
 use std::fs;
-use std::io;
 use std::path::Path;
 use std::ptr;
 
@@ -68,8 +67,7 @@ pub fn serve_at(fd: i32, name: &str) {
     let door_path = path(Path::new("."), name);
     fs::File::create(format!("{name}.door")).unwrap();
     checked(unsafe { fattach(fd, door_path.as_ptr()) });
-    notify("READY");
-    assert_eq!(io::stdin().read_line(&mut String::new()).unwrap(), 0);
+    process::wait_for_shutdown();
     checked(unsafe { fdetach(door_path.as_ptr()) });
     checked(unsafe { door_revoke(fd) });
 }

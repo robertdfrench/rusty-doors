@@ -6,8 +6,8 @@
 //! For a round trip, pass a raw procedure and client closure to `with_server`.
 //! Use `with_setup` to configure the door yourself and call `serve(fd)`.
 //! Each role runs the test from the beginning in its own process, so keep
-//! setup inside the closures and use one scenario per test. For more peers
-//! or explicit synchronization, see the forwarding and detach tests.
+//! setup inside the closures and use one scenario per test. For more than
+//! two peers, see the forwarding test in `cases/descriptors.rs`.
 
 mod cases;
 mod support;

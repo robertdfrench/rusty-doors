@@ -103,7 +103,7 @@ pub struct Peer {
 
 impl Peer {
     #[track_caller]
-    pub fn expect(&mut self, event: &str) {
+    fn expect(&mut self, event: &str) {
         let deadline = Instant::now() + TIMEOUT;
         let expected = format!("doors: {event}");
         loop {
@@ -125,10 +125,6 @@ impl Peer {
             self.output.push_str(&line);
             self.output.push('\n');
         }
-    }
-
-    pub fn send(&mut self, command: &str) {
-        writeln!(self.child.stdin.as_mut().unwrap(), "{command}").unwrap();
     }
 
     pub fn finish(mut self) {
@@ -167,10 +163,16 @@ impl Drop for Peer {
     }
 }
 
-pub fn notify(event: &str) {
+fn notify(event: &str) {
     // Start a fresh line even if libtest printed a partial progress line.
     println!("\ndoors: {event}");
     io::stdout().flush().unwrap();
+}
+
+pub(super) fn wait_for_shutdown() {
+    notify("READY");
+    // The parent holds stdin open for the lifetime of the server.
+    assert_eq!(io::stdin().read_line(&mut String::new()).unwrap(), 0);
 }
 
 pub fn scenario(parent: impl FnOnce(&Scenario), child: impl FnOnce(&str)) {
